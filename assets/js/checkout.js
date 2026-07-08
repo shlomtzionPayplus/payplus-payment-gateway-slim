@@ -1,9 +1,11 @@
 /**
  * PayPlus Slim — Classic checkout same-page popup iframe.
  *
- * Intercepts the WooCommerce checkout AJAX response BEFORE WooCommerce
- * processes it. When a popup response is detected, opens the payment iframe
- * overlay on top of the current checkout page.
+ * Uses WooCommerce's official `checkout_place_order_success` event to intercept
+ * the payment response. By modifying result.redirect to a hash fragment, WC's
+ * own redirect becomes a no-op (hash change = no navigation). WC already calls
+ * detachUnloadEventsOnSubmit() before this event fires, so no beforeunload hack
+ * is needed.
  */
 (function ($) {
     "use strict";
@@ -15,47 +17,35 @@
     var pollTimer = null;
     var iframeHeight = payplusSlim.iframeHeight || 600;
 
-    // Intercept WooCommerce's checkout AJAX before it processes the response.
-    // $.ajaxPrefilter lets us replace the success callback.
-    $.ajaxPrefilter(function (options, originalOptions) {
-        if (!options.url || options.url.indexOf("wc-ajax=checkout") === -1) {
-            return;
-        }
-
-        var originalSuccess = originalOptions.success;
-
-        options.success = function (result) {
+    $("form.checkout").on(
+        "checkout_place_order_success",
+        function (event, result) {
             if (
-                result &&
-                result.result === "success" &&
-                result.payplus_slim_popup &&
-                result.payplus_slim_payment_url
+                !result ||
+                !result.payplus_slim_popup ||
+                !result.payplus_slim_payment_url
             ) {
-                // Detach WC's beforeunload handler — order is already placed,
-                // any navigation from here (polling redirect or iframe postMessage)
-                // should proceed without the "Leave site?" dialog.
-                $(window).off("beforeunload");
-                window.onbeforeunload = null;
+                return; // Not ours — let WC proceed normally
+            }
 
-                // Re-enable the checkout form so user can retry if they close
+            // Replace redirect with a hash fragment — WC will do
+            // window.location = '#payplus-slim-processing' which is a no-op.
+            result.redirect = "#payplus-slim-processing";
+
+            // Unblock the form so user can change payment method after closing
+            setTimeout(function () {
                 $("form.checkout")
                     .removeClass("processing")
                     .unblock();
+            }, 100);
 
-                openPopup(
-                    result.payplus_slim_payment_url,
-                    result.payplus_slim_received_url,
-                    result.payplus_slim_order_id
-                );
-                return; // Don't call originalSuccess — prevents WC redirect
-            }
-
-            // Not our response — pass through to WooCommerce
-            if (typeof originalSuccess === "function") {
-                originalSuccess(result);
-            }
-        };
-    });
+            openPopup(
+                result.payplus_slim_payment_url,
+                result.payplus_slim_received_url,
+                result.payplus_slim_order_id
+            );
+        }
+    );
 
     function openPopup(paymentUrl, orderReceivedUrl, orderId) {
         removePopup();
@@ -106,15 +96,12 @@
                 action: "payplus_slim_check_order",
                 order_id: orderId,
                 nonce: payplusSlim.pollNonce,
-            })
-                .done(function (res) {
-                    if (res.success && res.data && res.data.completed) {
-                        stopPolling();
-                        $(window).off("beforeunload");
-                        window.onbeforeunload = null;
-                        window.location.href = orderReceivedUrl;
-                    }
-                });
+            }).done(function (res) {
+                if (res.success && res.data && res.data.completed) {
+                    stopPolling();
+                    window.location.href = orderReceivedUrl;
+                }
+            });
         }, 3000);
     }
 

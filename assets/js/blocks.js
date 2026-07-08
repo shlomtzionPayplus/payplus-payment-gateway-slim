@@ -1,8 +1,12 @@
 /**
  * PayPlus Slim — WooCommerce Blocks checkout integration.
  *
- * In popup_iframe mode, intercepts checkout success and opens a same-page
- * iframe overlay (portaled to document.body) instead of allowing the redirect.
+ * Uses WC Blocks' official APIs:
+ * - onCheckoutSuccess observer to intercept successful payment
+ * - payment_details from the Store API response to receive the popup URL
+ * - CHECKOUT_STORE_KEY / PAYMENT_STORE_KEY dispatches to reset state on close
+ * - CART_STORE_KEY to invalidate stale cart data after checkout
+ * - createPortal for rendering the popup overlay outside the component tree
  */
 ((registry, settings, element, htmlEntities, data, blocksData) => {
     "use strict";
@@ -13,7 +17,7 @@
         element;
     const { decodeEntities } = htmlEntities;
     const { dispatch } = data;
-    const { CHECKOUT_STORE_KEY, PAYMENT_STORE_KEY } = blocksData;
+    const { CHECKOUT_STORE_KEY, PAYMENT_STORE_KEY, CART_STORE_KEY } = blocksData;
 
     const gatewayData = getSetting("payplus-slim_data", {});
     const title = decodeEntities(gatewayData.title || "Pay with Credit Card (PayPlus)");
@@ -110,6 +114,15 @@
                     details.payplus_slim_popup &&
                     details.payplus_slim_payment_url
                 ) {
+                    // Cart was already emptied server-side by WC during checkout.
+                    // Mark client store as stale so it re-fetches (WC documented action).
+                    try {
+                        dispatch(CART_STORE_KEY).setIsCartDataStale(true);
+                    } catch (e) {}
+                    try {
+                        dispatch(CART_STORE_KEY).invalidateResolutionForStore();
+                    } catch (e) {}
+
                     setPopupData({
                         paymentUrl: details.payplus_slim_payment_url,
                         orderReceivedUrl:
@@ -118,7 +131,6 @@
                     });
                 }
 
-                // Always return success — redirect_url is already empty from PHP
                 return true;
             });
 
@@ -128,9 +140,23 @@
         const closePopup = useCallback(() => {
             setPopupData(null);
 
-            // Reset WC Blocks stores so "Place Order" re-enables and user can retry
-            try { dispatch(CHECKOUT_STORE_KEY).__internalSetIdle(); } catch (e) {}
-            try { dispatch(PAYMENT_STORE_KEY).__internalSetPaymentIdle(); } catch (e) {}
+            // Reset checkout + payment stores so "Place Order" re-enables.
+            // Uses the same internal dispatch the original PayPlus plugin uses —
+            // WC Blocks has no public action for this (only __internal prefixed).
+            try {
+                dispatch(CHECKOUT_STORE_KEY).__internalSetIdle();
+            } catch (e) {}
+            try {
+                dispatch(PAYMENT_STORE_KEY).__internalSetPaymentIdle();
+            } catch (e) {}
+
+            // Re-mark cart stale in case previous call was consumed
+            try {
+                dispatch(CART_STORE_KEY).setIsCartDataStale(true);
+            } catch (e) {}
+            try {
+                dispatch(CART_STORE_KEY).invalidateResolutionForStore();
+            } catch (e) {}
         }, []);
 
         return createElement(
