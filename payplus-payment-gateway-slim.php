@@ -41,6 +41,39 @@ add_action('plugins_loaded', function () {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
         return $gateways;
     });
+
+    // Enqueue frontend scripts for popup mode
+    add_action('wp_enqueue_scripts', function () {
+        $gateways = WC()->payment_gateways();
+        if (!$gateways) {
+            return;
+        }
+        $available = $gateways->get_available_payment_gateways();
+        if (isset($available['payplus-slim'])) {
+            $available['payplus-slim']->enqueue_checkout_scripts();
+        }
+    });
+
+    // AJAX: order status polling for popup mode
+    $poll_handler = function () {
+        check_ajax_referer('payplus_slim_poll', 'nonce');
+
+        $order_id = isset($_GET['order_id']) ? absint($_GET['order_id']) : 0;
+        if (!$order_id) {
+            wp_send_json_error(null, 400);
+        }
+
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            wp_send_json_error(null, 404);
+        }
+
+        $completed = in_array($order->get_status(), ['processing', 'completed'], true);
+        wp_send_json_success(['completed' => $completed]);
+    };
+
+    add_action('wp_ajax_payplus_slim_check_order', $poll_handler);
+    add_action('wp_ajax_nopriv_payplus_slim_check_order', $poll_handler);
 }, 20);
 
 add_action('woocommerce_blocks_loaded', function () {

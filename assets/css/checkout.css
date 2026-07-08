@@ -1,0 +1,68 @@
+#payplus-slim-popup-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: ppSlimFadeIn 0.2s ease;
+}
+
+#payplus-slim-popup-container {
+    position: relative;
+    width: 90%;
+    max-width: 550px;
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    animation: ppSlimSlideUp 0.25s ease;
+}
+
+#payplus-slim-popup-close {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    z-index: 10;
+    background: none;
+    border: none;
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+    color: #666;
+    transition: color 0.15s;
+}
+
+#payplus-slim-popup-close:hover {
+    color: #000;
+}
+
+#payplus-slim-iframe {
+    width: 100%;
+    height: 600px;
+    border: none;
+    display: block;
+}
+
+@keyframes ppSlimFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes ppSlimSlideUp {
+    from { transform: translateY(30px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+    #payplus-slim-popup-container {
+        width: 95%;
+        max-width: none;
+        border-radius: 4px;
+    }
+
+    #payplus-slim-iframe {
+        height: 80vh;
+    }
+}

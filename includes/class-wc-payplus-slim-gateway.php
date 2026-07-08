@@ -11,13 +11,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private string $api_url;
     private string $successful_status;
     private bool $logging_enabled;
+    private string $display_mode;
+    private int $iframe_height;
 
     public function __construct()
     {
         $this->id                 = 'payplus-slim';
         $this->has_fields         = false;
         $this->method_title       = __('PayPlus Slim', 'payplus-slim');
-        $this->method_description = __('Slim PayPlus gateway — redirect to payment page.', 'payplus-slim');
+        $this->method_description = __('Slim PayPlus gateway — redirect or popup iframe.', 'payplus-slim');
         $this->supports           = ['products', 'refunds'];
 
         $this->init_form_fields();
@@ -32,6 +34,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->charge_method    = (int) $this->get_option('transaction_type', '1');
         $this->successful_status = $this->get_option('successful_order_status', 'processing');
         $this->logging_enabled  = $this->get_option('logging') === 'yes';
+        $this->display_mode     = $this->get_option('display_mode', 'redirect');
+        $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
 
         $this->api_url = $this->is_sandbox ? PAYPLUS_SLIM_API_URL_DEV : PAYPLUS_SLIM_API_URL_PRODUCTION;
 
@@ -39,6 +43,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         add_action('woocommerce_receipt_' . $this->id, [$this, 'receipt_page']);
         add_action('woocommerce_api_payplus_slim_gateway', [$this, 'handle_return']);
         add_action('woocommerce_api_payplus_slim_callback', [$this, 'handle_callback']);
+
+        add_action('wp_ajax_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
+        add_action('wp_ajax_nopriv_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
     }
 
     public function init_form_fields(): void
@@ -61,6 +68,25 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'title'   => __('Description', 'payplus-slim'),
                 'type'    => 'textarea',
                 'default' => __('Pay securely via PayPlus.', 'payplus-slim'),
+            ],
+            'display_mode' => [
+                'title'       => __('Display Mode', 'payplus-slim'),
+                'type'        => 'select',
+                'description' => __('How the payment page is presented to the customer.', 'payplus-slim'),
+                'desc_tip'    => true,
+                'options'     => [
+                    'redirect'      => __('Redirect (full page)', 'payplus-slim'),
+                    'popup_iframe'  => __('Popup iFrame', 'payplus-slim'),
+                ],
+                'default' => 'redirect',
+            ],
+            'iframe_height' => [
+                'title'       => __('iFrame Height (px)', 'payplus-slim'),
+                'type'        => 'number',
+                'description' => __('Height of the popup iframe in pixels.', 'payplus-slim'),
+                'desc_tip'    => true,
+                'default'     => 600,
+                'custom_attributes' => ['min' => '300', 'max' => '1200', 'step' => '50'],
             ],
             'api_test_mode' => [
                 'title'   => __('Environment', 'payplus-slim'),
@@ -144,11 +170,71 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Redirect to the receipt page where we'll generate the payment link.
+     * Enqueue frontend assets on checkout for popup mode (classic checkout).
+     */
+    public function enqueue_checkout_scripts(): void
+    {
+        if (!is_checkout()) {
+            return;
+        }
+
+        if ($this->display_mode !== 'popup_iframe') {
+            return;
+        }
+
+        wp_enqueue_style(
+            'payplus-slim-checkout',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+            [],
+            PAYPLUS_SLIM_VERSION
+        );
+
+        wp_enqueue_script(
+            'payplus-slim-checkout',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.js',
+            ['jquery'],
+            PAYPLUS_SLIM_VERSION,
+            true
+        );
+
+        wp_localize_script('payplus-slim-checkout', 'payplusSlim', [
+            'ajaxUrl'      => admin_url('admin-ajax.php'),
+            'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
+            'iframeHeight' => $this->iframe_height,
+        ]);
+    }
+
+    /**
+     * Process payment.
+     * - Redirect mode: sends customer to receipt page → PayPlus.
+     * - Popup mode: generates the link here and returns it for JS to open inline.
      */
     public function process_payment($order_id): array
     {
         $order = wc_get_order($order_id);
+
+        if ($this->display_mode === 'popup_iframe') {
+            $payment_link = $this->generate_payment_link($order);
+
+            if (is_wp_error($payment_link)) {
+                wc_add_notice($payment_link->get_error_message(), 'error');
+                return ['result' => 'fail', 'redirect' => ''];
+            }
+
+            // Store in meta so blocks hook can read it without a second API call
+            $order->update_meta_data('_payplus_slim_payment_url', $payment_link);
+            $order->save();
+
+            // Classic checkout JS intercepts this response and opens the popup in-place.
+            return [
+                'result'                    => 'success',
+                'redirect'                  => $order->get_checkout_payment_url(true),
+                'payplus_slim_popup'        => true,
+                'payplus_slim_payment_url'  => $payment_link,
+                'payplus_slim_order_id'     => $order_id,
+                'payplus_slim_received_url' => $order->get_checkout_order_received_url(),
+            ];
+        }
 
         return [
             'result'   => 'success',
@@ -157,7 +243,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Called on the receipt/pay page — builds payload, calls PayPlus API, and redirects.
+     * Receipt page — for redirect mode, generates link and redirects.
+     * For popup mode on classic checkout, renders the iframe overlay.
      */
     public function receipt_page(int $order_id): void
     {
@@ -169,34 +256,118 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit;
         }
 
-        $payload  = $this->build_payload($order);
-        $response = $this->api_request('PaymentPages/generateLink', $payload);
+        if ($this->display_mode === 'popup_iframe') {
+            $payment_link = $this->generate_payment_link($order);
 
-        if (is_wp_error($response)) {
-            $this->log('GenerateLink failed for order #' . $order_id . ': ' . $response->get_error_message(), 'error');
-            wc_add_notice(__('Could not connect to payment provider. Please try again.', 'payplus-slim'), 'error');
+            if (is_wp_error($payment_link)) {
+                wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(), 'error');
+                wp_safe_redirect(wc_get_checkout_url());
+                exit;
+            }
+
+            $this->render_iframe_popup($payment_link, $order);
+            return;
+        }
+
+        // Redirect mode
+        $payment_link = $this->generate_payment_link($order);
+
+        if (is_wp_error($payment_link)) {
+            wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
         }
 
-        $body = json_decode(wp_remote_retrieve_body($response), false);
-
-        if (!isset($body->data->payment_page_link)) {
-            $error_desc = $body->results->description ?? 'Unknown error from PayPlus API';
-            $this->log('GenerateLink rejected for order #' . $order_id . ': ' . $error_desc, 'error');
-            wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . esc_html($error_desc), 'error');
-            wp_safe_redirect(wc_get_checkout_url());
-            exit;
-        }
-
-        $order->update_meta_data('_payplus_slim_page_request_uid', $body->data->page_request_uid ?? '');
-        $order->save();
-
-        $this->log('Redirecting order #' . $order_id . ' → ' . $body->data->payment_page_link);
-
-        // Use wp_redirect (not wp_safe_redirect) since PayPlus is an external domain.
-        wp_redirect($body->data->payment_page_link); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
+        $this->log('Redirecting order #' . $order_id . ' → ' . $payment_link);
+        wp_redirect($payment_link); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
         exit;
+    }
+
+    /**
+     * AJAX handler — returns the payment page link for popup mode (used by blocks checkout).
+     */
+    public function ajax_get_payment_link(): void
+    {
+        check_ajax_referer('payplus_slim_poll', 'nonce');
+
+        $order_id = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
+        if (!$order_id) {
+            wp_send_json_error(['message' => 'Missing order ID'], 400);
+        }
+
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            wp_send_json_error(['message' => 'Order not found'], 404);
+        }
+
+        $payment_link = $this->generate_payment_link($order);
+
+        if (is_wp_error($payment_link)) {
+            wp_send_json_error(['message' => $payment_link->get_error_message()], 500);
+        }
+
+        wp_send_json_success([
+            'payment_url'        => $payment_link,
+            'order_received_url' => $order->get_checkout_order_received_url(),
+        ]);
+    }
+
+    /**
+     * Render the iframe popup overlay on the receipt page (classic checkout).
+     */
+    private function render_iframe_popup(string $url, WC_Order $order): void
+    {
+        $height      = $this->iframe_height;
+        $received_url = esc_url($order->get_checkout_order_received_url());
+        $checkout_url = esc_url(wc_get_checkout_url());
+        ?>
+        <div id="payplus-slim-popup-overlay" style="position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;">
+            <div id="payplus-slim-popup-container" style="position:relative;width:90%;max-width:550px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3);">
+                <button type="button" id="payplus-slim-popup-close"
+                    style="position:absolute;top:8px;right:12px;z-index:10;background:none;border:none;font-size:24px;cursor:pointer;color:#666;"
+                    aria-label="<?php esc_attr_e('Close', 'payplus-slim'); ?>">&times;</button>
+                <iframe
+                    id="payplus-slim-iframe"
+                    src="<?php echo esc_url($url); ?>"
+                    style="width:100%;height:<?php echo esc_attr($height); ?>px;border:none;display:block;"
+                    allowpaymentrequest>
+                </iframe>
+            </div>
+        </div>
+        <script>
+        (function(){
+            var overlay = document.getElementById('payplus-slim-popup-overlay');
+            var closeBtn = document.getElementById('payplus-slim-popup-close');
+            var orderReceivedUrl = <?php echo wp_json_encode($received_url); ?>;
+            var checkoutUrl = <?php echo wp_json_encode($checkout_url); ?>;
+            var orderId = <?php echo (int) $order->get_id(); ?>;
+            var pollInterval;
+
+            function closePopup() {
+                if (overlay) overlay.remove();
+                if (pollInterval) clearInterval(pollInterval);
+            }
+
+            closeBtn.addEventListener('click', function() {
+                closePopup();
+                window.location.href = checkoutUrl;
+            });
+
+            // Poll order status to detect when payment completes
+            pollInterval = setInterval(function() {
+                fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?> + '?action=payplus_slim_check_order&order_id=' + orderId + '&nonce=' + <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>)
+                    .then(function(r) { return r.json(); })
+                    .then(function(res) {
+                        if (res.success && res.data && res.data.completed) {
+                            closePopup();
+                            window.location.href = orderReceivedUrl;
+                        }
+                    })
+                    .catch(function() {});
+            }, 3000);
+        })();
+        </script>
+        <?php
     }
 
     /**
@@ -207,7 +378,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
 
         if (!wp_verify_nonce($nonce, 'payplus_slim_return')) {
-            // Nonce expired or tampered — fall back to more_info order ID with IPN verification.
             $order_id = $this->get_order_id_from_request();
             if ($order_id) {
                 $order = wc_get_order($order_id);
@@ -265,9 +435,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit('Order not found');
         }
 
-        $status_code     = isset($_REQUEST['status_code']) ? sanitize_text_field(wp_unslash($_REQUEST['status_code'])) : '';
-        $transaction_uid = isset($_REQUEST['transaction_uid']) ? sanitize_text_field(wp_unslash($_REQUEST['transaction_uid'])) : '';
-        $type            = isset($_REQUEST['type']) ? sanitize_text_field(wp_unslash($_REQUEST['type'])) : '';
+        $status_code     = isset($_REQUEST['status_code']) ? sanitize_text_field(wp_unslash($_REQUEST['status_code'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        $transaction_uid = isset($_REQUEST['transaction_uid']) ? sanitize_text_field(wp_unslash($_REQUEST['transaction_uid'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        $type            = isset($_REQUEST['type']) ? sanitize_text_field(wp_unslash($_REQUEST['type'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
         $this->log("Callback: order #{$order_id} | status_code={$status_code} | type={$type} | txn={$transaction_uid}");
 
@@ -323,7 +493,47 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         return new WP_Error('refund_rejected', $error);
     }
 
-    // ─── Private Helpers ─────────────────────────────────────────────────────────
+    // ─── Helpers ────────────────────────────────────────────────────────────────
+
+    /**
+     * Public accessor for blocks integration to generate a payment link.
+     *
+     * @return string|WP_Error
+     */
+    public function get_payment_link_for_order(WC_Order $order)
+    {
+        return $this->generate_payment_link($order);
+    }
+
+    /**
+     * Generate payment page link via the PayPlus API.
+     *
+     * @return string|WP_Error Payment page URL or error.
+     */
+    private function generate_payment_link(WC_Order $order)
+    {
+        $order_id = $order->get_id();
+        $payload  = $this->build_payload($order);
+        $response = $this->api_request('PaymentPages/generateLink', $payload);
+
+        if (is_wp_error($response)) {
+            $this->log("GenerateLink failed for order #{$order_id}: " . $response->get_error_message(), 'error');
+            return new WP_Error('api_error', __('Could not connect to payment provider.', 'payplus-slim'));
+        }
+
+        $body = json_decode(wp_remote_retrieve_body($response), false);
+
+        if (!isset($body->data->payment_page_link)) {
+            $error_desc = $body->results->description ?? 'Unknown error';
+            $this->log("GenerateLink rejected for order #{$order_id}: {$error_desc}", 'error');
+            return new WP_Error('api_rejected', $error_desc);
+        }
+
+        $order->update_meta_data('_payplus_slim_page_request_uid', $body->data->page_request_uid ?? '');
+        $order->save();
+
+        return $body->data->payment_page_link;
+    }
 
     private function build_payload(WC_Order $order): array
     {
@@ -428,7 +638,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ];
         }
 
-        // Reconcile rounding / coupon differences
         $order_total = round((float) $order->get_total(), 2);
         $diff        = round($items_total - $order_total, 2);
 
@@ -586,8 +795,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * @param array|string $payload
-     */
-    /**
      * @return array|WP_Error
      */
     private function api_request(string $endpoint, $payload)
