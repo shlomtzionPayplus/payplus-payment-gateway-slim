@@ -13,6 +13,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $logging_enabled;
     private string $display_mode;
     private int $iframe_height;
+    private string $paying_vat;
 
     public function __construct()
     {
@@ -36,6 +37,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->logging_enabled  = $this->get_option('logging') === 'yes';
         $this->display_mode     = $this->get_option('display_mode', 'redirect');
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
+        $this->paying_vat       = $this->get_option('paying_vat', 'yes');
 
         $this->api_url = $this->is_sandbox ? PAYPLUS_SLIM_API_URL_DEV : PAYPLUS_SLIM_API_URL_PRODUCTION;
 
@@ -149,6 +151,18 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     '2' => __('Authorization', 'payplus-slim'),
                 ],
                 'default' => '1',
+            ],
+            'paying_vat' => [
+                'title'       => __('Pass VAT Data', 'payplus-slim'),
+                'type'        => 'select',
+                'description' => __('Controls whether paying_vat is sent as true/false in the PayPlus payload.', 'payplus-slim'),
+                'desc_tip'    => true,
+                'options'     => [
+                    'yes'     => __('Pass', 'payplus-slim'),
+                    'no'      => __('Do not pass', 'payplus-slim'),
+                    'il_only' => __('Pass only if customer is from Israel', 'payplus-slim'),
+                ],
+                'default' => 'yes',
             ],
             'successful_order_status' => [
                 'title'   => __('Successful Order Status', 'payplus-slim'),
@@ -546,7 +560,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $callback = add_query_arg('wc-api', 'payplus_slim_callback', home_url('/'));
 
-        return [
+        $payload = [
             'payment_page_uid'          => $this->payment_page_uid,
             'charge_method'             => $this->charge_method,
             'expiry_datetime'           => '30',
@@ -566,6 +580,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'hide_other_charge_methods' => true,
             'charge_default'            => 'credit-card',
         ];
+
+        $payload['paying_vat'] = $this->resolve_paying_vat($order);
+
+        return $payload;
     }
 
     private function extract_customer(WC_Order $order): array
@@ -603,8 +621,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     private function extract_items(WC_Order $order): array
     {
-        $items      = [];
-        $tax_active = wc_tax_enabled();
+        $items       = [];
+        $tax_active  = wc_tax_enabled();
         $items_total = 0.0;
 
         foreach ($order->get_items(['line_item', 'fee']) as $item) {
@@ -660,6 +678,24 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         return $items;
+    }
+
+    /**
+     * Determine the paying_vat value for the PayPlus payload.
+     */
+    private function resolve_paying_vat(WC_Order $order): bool
+    {
+        switch ($this->paying_vat) {
+            case 'no':
+                return false;
+
+            case 'il_only':
+                return strtoupper($order->get_billing_country()) === 'IL';
+
+            case 'yes':
+            default:
+                return true;
+        }
     }
 
     private function process_successful_return(WC_Order $order): void
