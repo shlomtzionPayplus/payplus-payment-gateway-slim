@@ -1,0 +1,124 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/**
+ * Hosted Fields template for PayPlus Slim.
+ *
+ * Variables available:
+ * @var int    $max_installments  Max number of installments.
+ * @var string $direction         'right' for LTR, 'left' for RTL.
+ * @var string $opposite          Opposite of $direction.
+ */
+
+$locale       = get_locale();
+$direction    = $locale !== 'he_IL' ? 'right' : 'left';
+$opposite     = $locale !== 'he_IL' ? 'left' : 'right';
+?>
+<div class="pp_iframe_h">
+    <div id="payment-form">
+        <div class="hf-main">
+            <div class="hf-col-4">
+                <div id="card-holder-name-wrapper" class="fld-wrapper">
+                    <label><?php esc_html_e('Name', 'payplus-slim'); ?></label>
+                    <input type="text" id="card-holder-name" class="forms-control" value="" autocomplete="cc-name" />
+                </div>
+                <div id="id-number-wrapper" class="fld-wrapper">
+                    <label><?php esc_html_e('ID Number', 'payplus-slim'); ?></label>
+                    <input id="id-number" type="number" class="forms-control" value="" />
+                </div>
+                <div class="fld-wrapper" id="invoice-name-wrapper">
+                    <label><?php esc_html_e('Invoice Name', 'payplus-slim'); ?></label>
+                    <input type="text" id="invoice-name" class="forms-control" value="" />
+                </div>
+                <div class="card-holder-phone-wrapper fld-wrapper">
+                    <div class="hf-col-12">
+                        <label><?php esc_html_e('Phone', 'payplus-slim'); ?></label>
+                        <div class="hf-row" dir="ltr">
+                            <div class="hf-col-3">
+                                <select class="form-select card-holder-phone-prefix" aria-label="Phone prefix">
+                                    <option value="1">+1</option>
+                                    <option value="20">+20</option>
+                                    <option value="27">+27</option>
+                                    <option value="30">+30</option>
+                                    <option value="31">+31</option>
+                                    <option selected value="972">+972</option>
+                                </select>
+                            </div>
+                            <div class="hf-col-9">
+                                <input type="text" id="card-holder-phone" placeholder="999-999-9999" class="form-control card-holder-phone" value="" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="expiries">
+                    <div id="cc-wrapper" class="h-fld-wrapper">
+                        <label><?php esc_html_e('Card Number', 'payplus-slim'); ?></label>
+                        <div id="cCard">
+                            <span id="cc" class="form-control fld-frame" data-hosted-fields-identifier="cc"></span>
+                        </div>
+                    </div>
+                    <div class="expiry-wrapper-full expireCvvClass <?php echo esc_attr($opposite); ?>">
+                        <span id="expiry" class="fld-frame"></span>
+                    </div>
+                    <div class="expiry-wrapper expireCvvClass <?php echo esc_attr($opposite); ?>">
+                        <?php if ($opposite === 'right') : ?>
+                            <span id="expiryy" class="fld-frame"></span>
+                            <span class="seperator"> / </span>
+                            <span id="expirym" class="fld-frame"></span>
+                        <?php else : ?>
+                            <span id="expirym" class="fld-frame"></span>
+                            <span class="seperator"> / </span>
+                            <span id="expiryy" class="fld-frame"></span>
+                        <?php endif; ?>
+                    </div>
+                    <div id="cvv-fld" class="expireCvvClass <?php echo esc_attr($direction); ?>">
+                        <div class="hf-row" id="cvv-wrapper">
+                            <span id="cvv" class="fld-frame" data-hosted-fields-identifier="main-form"></span>
+                        </div>
+                    </div>
+                </div>
+                <div id="payments-wrapper" class="fld-wrapper">
+                    <label><?php esc_html_e('Installments', 'payplus-slim'); ?></label>
+                    <select class="form-select" id="payments" aria-label="Installments">
+                        <?php for ($i = 1; $i <= $max_installments; $i++) : ?>
+                            <option value="<?php echo esc_attr($i); ?>"><?php echo esc_html($i); ?></option>
+                        <?php endfor; ?>
+                    </select>
+                </div>
+            </div>
+            <div class="hf-col-4" style="display: none">
+                <div class="hf-row">
+                    <div class="hf-col-12 wrapper customer_name-wrapper">
+                        <label>Customer name</label>
+                        <input type="text" name="customer_name" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper customer_id-wrapper">
+                        <label>Customer id</label>
+                        <input type="text" name="customer_id" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper phone-wrapper">
+                        <label>Phone</label>
+                        <input type="text" name="phone" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper email-wrapper">
+                        <label>email</label>
+                        <input type="email" name="email" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper address-wrapper">
+                        <label>Address</label>
+                        <input type="text" name="address" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper country-wrapper">
+                        <label>Country</label>
+                        <input type="text" name="country" class="form-control" value="" />
+                    </div>
+                    <div class="hf-col-12 wrapper notes-wrapper">
+                        <label>Notes</label>
+                        <input type="text" name="notes" class="form-control" value="" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<span id="recaptcha"></span>

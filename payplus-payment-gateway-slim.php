@@ -74,6 +74,27 @@ add_action('plugins_loaded', function () {
 
     add_action('wp_ajax_payplus_slim_check_order', $poll_handler);
     add_action('wp_ajax_nopriv_payplus_slim_check_order', $poll_handler);
+
+    // AJAX: confirm hosted fields payment
+    $hosted_confirm_handler = function () {
+        $gateways = WC()->payment_gateways()->get_available_payment_gateways();
+        if (isset($gateways['payplus-slim'])) {
+            $gateways['payplus-slim']->confirm_hosted_payment();
+        } else {
+            wp_send_json_error(['message' => 'Gateway not available'], 500);
+        }
+    };
+
+    add_action('wp_ajax_payplus_slim_confirm_hosted', $hosted_confirm_handler);
+    add_action('wp_ajax_nopriv_payplus_slim_confirm_hosted', $hosted_confirm_handler);
+
+    // Hook order processed to update hosted page with real order data
+    add_action('woocommerce_checkout_order_processed', function ($order_id, $posted_data, $order) {
+        $gateways = WC()->payment_gateways()->get_available_payment_gateways();
+        if (isset($gateways['payplus-slim'])) {
+            $gateways['payplus-slim']->on_checkout_order_processed($order_id, $posted_data, $order);
+        }
+    }, 10, 3);
 }, 20);
 
 add_action('woocommerce_blocks_loaded', function () {
