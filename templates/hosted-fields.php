@@ -6,36 +6,36 @@ if (!defined('ABSPATH')) exit;
  *
  * Variables available:
  * @var int    $max_installments  Max number of installments.
- * @var string $direction         'right' for LTR, 'left' for RTL.
- * @var string $opposite          Opposite of $direction.
+ * @var string $payplus_slim_direction 'right' for LTR, 'left' for RTL.
+ * @var string $payplus_slim_opposite  Opposite of $payplus_slim_direction.
  */
 
-$locale       = get_locale();
-$direction    = $locale !== 'he_IL' ? 'right' : 'left';
-$opposite     = $locale !== 'he_IL' ? 'left' : 'right';
+$payplus_slim_locale    = get_locale();
+$payplus_slim_direction = $payplus_slim_locale !== 'he_IL' ? 'right' : 'left';
+$payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
 ?>
 <div class="pp_iframe_h">
     <div id="payment-form">
         <div class="hf-main">
             <div class="hf-col-4">
                 <div id="hostedTop">
-                    <div class="topText"><?php esc_html_e('Credit card', 'payplus-slim'); ?></div>
+                    <div class="topText"><?php esc_html_e('Credit card', 'payplus-payment-gateway-slim'); ?></div>
                 </div>
                 <div id="card-holder-name-wrapper" class="fld-wrapper">
-                    <label><?php esc_html_e('Name', 'payplus-slim'); ?></label>
+                    <label><?php esc_html_e('Name', 'payplus-payment-gateway-slim'); ?></label>
                     <input type="text" id="card-holder-name" class="forms-control" value="" autocomplete="cc-name" />
                 </div>
                 <div id="id-number-wrapper" class="fld-wrapper">
-                    <label><?php esc_html_e('ID Number', 'payplus-slim'); ?></label>
+                    <label><?php esc_html_e('ID Number', 'payplus-payment-gateway-slim'); ?></label>
                     <input id="id-number" type="number" class="forms-control" value="" />
                 </div>
                 <div class="fld-wrapper" id="invoice-name-wrapper">
-                    <label><?php esc_html_e('Invoice Name', 'payplus-slim'); ?></label>
+                    <label><?php esc_html_e('Invoice Name', 'payplus-payment-gateway-slim'); ?></label>
                     <input type="text" id="invoice-name" class="forms-control" value="" />
                 </div>
                 <div class="card-holder-phone-wrapper fld-wrapper">
                     <div class="hf-col-12">
-                        <label><?php esc_html_e('Phone', 'payplus-slim'); ?></label>
+                        <label><?php esc_html_e('Phone', 'payplus-payment-gateway-slim'); ?></label>
                         <div class="hf-row" dir="ltr">
                             <div class="hf-col-3">
                                 <select class="form-select card-holder-phone-prefix" aria-label="Phone prefix">
@@ -55,16 +55,16 @@ $opposite     = $locale !== 'he_IL' ? 'left' : 'right';
                 </div>
                 <div class="expiries">
                     <div id="cc-wrapper" class="h-fld-wrapper">
-                        <label><?php esc_html_e('Card Number', 'payplus-slim'); ?></label>
+                        <label><?php esc_html_e('Card Number', 'payplus-payment-gateway-slim'); ?></label>
                         <div id="cCard">
                             <span id="cc" class="form-control fld-frame" data-hosted-fields-identifier="cc"></span>
                         </div>
                     </div>
-                    <div class="expiry-wrapper-full expireCvvClass <?php echo esc_attr($opposite); ?>">
+                    <div class="expiry-wrapper-full expireCvvClass <?php echo esc_attr($payplus_slim_opposite); ?>">
                         <span id="expiry" class="fld-frame"></span>
                     </div>
-                    <div class="expiry-wrapper expireCvvClass <?php echo esc_attr($opposite); ?>">
-                        <?php if ($opposite === 'right') : ?>
+                    <div class="expiry-wrapper expireCvvClass <?php echo esc_attr($payplus_slim_opposite); ?>">
+                        <?php if ($payplus_slim_opposite === 'right') : ?>
                             <span id="expiryy" class="fld-frame"></span>
                             <span class="seperator"> / </span>
                             <span id="expirym" class="fld-frame"></span>
@@ -74,22 +74,22 @@ $opposite     = $locale !== 'he_IL' ? 'left' : 'right';
                             <span id="expiryy" class="fld-frame"></span>
                         <?php endif; ?>
                     </div>
-                    <div id="cvv-fld" class="expireCvvClass <?php echo esc_attr($direction); ?>">
+                    <div id="cvv-fld" class="expireCvvClass <?php echo esc_attr($payplus_slim_direction); ?>">
                         <div class="hf-row" id="cvv-wrapper">
                             <span id="cvv" class="fld-frame" data-hosted-fields-identifier="main-form"></span>
                         </div>
                     </div>
                 </div>
                 <div id="payments-wrapper" class="fld-wrapper">
-                    <label><?php esc_html_e('Installments', 'payplus-slim'); ?></label>
+                    <label><?php esc_html_e('Installments', 'payplus-payment-gateway-slim'); ?></label>
                     <select class="form-select" id="payments" aria-label="Installments">
-                        <?php for ($i = 1; $i <= $max_installments; $i++) : ?>
-                            <option value="<?php echo esc_attr($i); ?>"><?php echo esc_html($i); ?></option>
+                        <?php for ($payplus_slim_i = 1; $payplus_slim_i <= $max_installments; $payplus_slim_i++) : ?>
+                            <option value="<?php echo esc_attr($payplus_slim_i); ?>"><?php echo esc_html($payplus_slim_i); ?></option>
                         <?php endfor; ?>
                     </select>
                 </div>
                 <div id="ppLogo">
-                    <?php esc_html_e('Powered by', 'payplus-slim'); ?>
+                    <?php esc_html_e('Powered by', 'payplus-payment-gateway-slim'); ?>
                     <img class="hf-image" src="<?php echo esc_url(PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png'); ?>" alt="PayPlus" />
                 </div>
             </div>

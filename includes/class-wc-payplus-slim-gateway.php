@@ -22,8 +22,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $this->id                 = 'payplus-slim';
         $this->has_fields         = false;
-        $this->method_title       = __('PayPlus Slim', 'payplus-slim');
-        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-slim');
+        $this->method_title       = __('PayPlus Slim', 'payplus-payment-gateway-slim');
+        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-payment-gateway-slim');
         $this->supports           = ['products', 'refunds'];
 
         $this->init_form_fields();
@@ -73,160 +73,160 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $this->form_fields = [
             'enabled' => [
-                'title'   => __('Enable/Disable', 'payplus-slim'),
+                'title'   => __('Enable/Disable', 'payplus-payment-gateway-slim'),
                 'type'    => 'checkbox',
-                'label'   => __('Enable PayPlus Slim Gateway', 'payplus-slim'),
+                'label'   => __('Enable PayPlus Slim Gateway', 'payplus-payment-gateway-slim'),
                 'default' => 'no',
             ],
             'title' => [
-                'title'       => __('Title', 'payplus-slim'),
+                'title'       => __('Title', 'payplus-payment-gateway-slim'),
                 'type'        => 'text',
-                'description' => __('Title shown at checkout.', 'payplus-slim'),
-                'default'     => __('Pay with Credit Card (PayPlus)', 'payplus-slim'),
+                'description' => __('Title shown at checkout.', 'payplus-payment-gateway-slim'),
+                'default'     => __('Pay with Credit Card (PayPlus)', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
             ],
             'description' => [
-                'title'   => __('Description', 'payplus-slim'),
+                'title'   => __('Description', 'payplus-payment-gateway-slim'),
                 'type'    => 'textarea',
-                'default' => __('Pay securely via PayPlus.', 'payplus-slim'),
+                'default' => __('Pay securely via PayPlus.', 'payplus-payment-gateway-slim'),
             ],
             'display_mode' => [
-                'title'       => __('Display Mode', 'payplus-slim'),
+                'title'       => __('Display Mode', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('How the payment page is presented to the customer.', 'payplus-slim'),
+                'description' => __('How the payment page is presented to the customer.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'options'     => [
-                    'redirect'       => __('Redirect to PayPlus', 'payplus-slim'),
-                    'inline_iframe'  => __('Payment page iFrame — same checkout page', 'payplus-slim'),
-                    'iframe_page'    => __('Payment page iFrame — next page', 'payplus-slim'),
-                    'popup_iframe'   => __('Payment page popup iFrame', 'payplus-slim'),
-                    'embedded'       => __('PayPlus Embedded (hosted fields)', 'payplus-slim'),
+                    'redirect'       => __('Redirect to PayPlus', 'payplus-payment-gateway-slim'),
+                    'inline_iframe'  => __('Payment page iFrame — same checkout page', 'payplus-payment-gateway-slim'),
+                    'iframe_page'    => __('Payment page iFrame — next page', 'payplus-payment-gateway-slim'),
+                    'popup_iframe'   => __('Payment page popup iFrame', 'payplus-payment-gateway-slim'),
+                    'embedded'       => __('PayPlus Embedded (hosted fields)', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'redirect',
             ],
             'iframe_height' => [
-                'title'       => __('iFrame Height (px)', 'payplus-slim'),
+                'title'       => __('iFrame Height (px)', 'payplus-payment-gateway-slim'),
                 'type'        => 'number',
-                'description' => __('Height of payment-page iframes in pixels.', 'payplus-slim'),
+                'description' => __('Height of payment-page iframes in pixels.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 600,
                 'custom_attributes' => ['min' => '300', 'max' => '1200', 'step' => '50'],
             ],
             'hide_other_charge_methods' => [
-                'title'       => __('Hide Other Payment Methods On Payment Page', 'payplus-slim'),
+                'title'       => __('Hide Other Payment Methods On Payment Page', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded hosted fields.', 'payplus-slim'),
+                'description' => __('Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded hosted fields.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'options'     => [
-                    'no'  => __('No — show all available payment methods', 'payplus-slim'),
-                    'yes' => __('Yes — show only credit card', 'payplus-slim'),
+                    'no'  => __('No — show all available payment methods', 'payplus-payment-gateway-slim'),
+                    'yes' => __('Yes — show only credit card', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
             ],
             'auto_load_apple_pay_script' => [
-                'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-slim'),
+                'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
-                'label'       => __('Enable Apple Pay inside PayPlus payment-page iframes', 'payplus-slim'),
-                'description' => __('Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout.', 'payplus-slim'),
+                'label'       => __('Enable Apple Pay inside PayPlus payment-page iframes', 'payplus-payment-gateway-slim'),
+                'description' => __('Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
             ],
             'max_installments' => [
-                'title'       => __('Max Installments', 'payplus-slim'),
+                'title'       => __('Max Installments', 'payplus-payment-gateway-slim'),
                 'type'        => 'number',
-                'description' => __('Maximum installments for embedded mode. Set to 1 to hide the dropdown.', 'payplus-slim'),
+                'description' => __('Maximum installments for embedded mode. Set to 1 to hide the dropdown.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 1,
                 'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
             ],
             'api_test_mode' => [
-                'title'   => __('Environment', 'payplus-slim'),
+                'title'   => __('Environment', 'payplus-payment-gateway-slim'),
                 'type'    => 'select',
                 'options' => [
-                    'no'  => __('Production', 'payplus-slim'),
-                    'yes' => __('Sandbox / Development', 'payplus-slim'),
+                    'no'  => __('Production', 'payplus-payment-gateway-slim'),
+                    'yes' => __('Sandbox / Development', 'payplus-payment-gateway-slim'),
                 ],
                 'default'     => 'no',
-                'description' => __('Use sandbox credentials for testing.', 'payplus-slim'),
+                'description' => __('Use sandbox credentials for testing.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
             ],
             'api_key' => [
-                'title'       => __('API Key', 'payplus-slim'),
+                'title'       => __('API Key', 'payplus-payment-gateway-slim'),
                 'type'        => 'text',
-                'description' => __('Production API Key from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Production API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'secret_key' => [
-                'title'       => __('Secret Key', 'payplus-slim'),
+                'title'       => __('Secret Key', 'payplus-payment-gateway-slim'),
                 'type'        => 'password',
-                'description' => __('Production Secret Key from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Production Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'payment_page_id' => [
-                'title'       => __('Payment Page UID', 'payplus-slim'),
+                'title'       => __('Payment Page UID', 'payplus-payment-gateway-slim'),
                 'type'        => 'text',
-                'description' => __('Payment Page UID from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'dev_api_key' => [
-                'title'       => __('Dev API Key', 'payplus-slim'),
+                'title'       => __('Dev API Key', 'payplus-payment-gateway-slim'),
                 'type'        => 'text',
-                'description' => __('Sandbox API Key from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Sandbox API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'dev_secret_key' => [
-                'title'       => __('Dev Secret Key', 'payplus-slim'),
+                'title'       => __('Dev Secret Key', 'payplus-payment-gateway-slim'),
                 'type'        => 'password',
-                'description' => __('Sandbox Secret Key from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Sandbox Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'dev_payment_page_id' => [
-                'title'       => __('Dev Payment Page UID', 'payplus-slim'),
+                'title'       => __('Dev Payment Page UID', 'payplus-payment-gateway-slim'),
                 'type'        => 'text',
-                'description' => __('Sandbox Payment Page UID from your PayPlus account.', 'payplus-slim'),
+                'description' => __('Sandbox Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
                 'default'     => '',
                 'desc_tip'    => true,
             ],
             'transaction_type' => [
-                'title'   => __('Transaction Type', 'payplus-slim'),
+                'title'   => __('Transaction Type', 'payplus-payment-gateway-slim'),
                 'type'    => 'select',
                 'options' => [
-                    '1' => __('Charge', 'payplus-slim'),
-                    '2' => __('Authorization', 'payplus-slim'),
+                    '1' => __('Charge', 'payplus-payment-gateway-slim'),
+                    '2' => __('Authorization', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => '1',
             ],
             'paying_vat' => [
-                'title'       => __('Pass VAT Data', 'payplus-slim'),
+                'title'       => __('Pass VAT Data', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Controls whether paying_vat is sent as true/false in the PayPlus payload.', 'payplus-slim'),
+                'description' => __('Controls whether paying_vat is sent as true/false in the PayPlus payload.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'options'     => [
-                    'yes'     => __('Pass', 'payplus-slim'),
-                    'no'      => __('Do not pass', 'payplus-slim'),
-                    'il_only' => __('Pass only if customer is from Israel', 'payplus-slim'),
+                    'yes'     => __('Pass', 'payplus-payment-gateway-slim'),
+                    'no'      => __('Do not pass', 'payplus-payment-gateway-slim'),
+                    'il_only' => __('Pass only if customer is from Israel', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
             ],
             'successful_order_status' => [
-                'title'   => __('Successful Order Status', 'payplus-slim'),
+                'title'   => __('Successful Order Status', 'payplus-payment-gateway-slim'),
                 'type'    => 'select',
                 'options' => [
-                    'processing' => __('Processing', 'payplus-slim'),
-                    'completed'  => __('Completed', 'payplus-slim'),
-                    'on-hold'    => __('On Hold', 'payplus-slim'),
+                    'processing' => __('Processing', 'payplus-payment-gateway-slim'),
+                    'completed'  => __('Completed', 'payplus-payment-gateway-slim'),
+                    'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'processing',
             ],
             'logging' => [
-                'title'   => __('Enable Logging', 'payplus-slim'),
+                'title'   => __('Enable Logging', 'payplus-payment-gateway-slim'),
                 'type'    => 'checkbox',
-                'label'   => __('Log PayPlus API communication', 'payplus-slim'),
+                'label'   => __('Log PayPlus API communication', 'payplus-payment-gateway-slim'),
                 'default' => 'yes',
             ],
         ];
@@ -367,7 +367,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         if ($this->display_mode !== 'embedded') {
             if ($this->description) {
-                echo wpautop(wptexturize($this->description));
+                echo wp_kses_post(wpautop(wptexturize($this->description)));
             }
             return;
         }
@@ -429,7 +429,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $updated = $this->update_hosted_page($order);
             $this->debug_log('process_payment: final update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
             if (!$updated) {
-                wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-slim'), 'error');
+                wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-payment-gateway-slim'), 'error');
                 return ['result' => 'fail', 'redirect' => ''];
             }
 
@@ -482,7 +482,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $order = wc_get_order($order_id);
 
         if (!$order) {
-            wc_add_notice(__('Order not found.', 'payplus-slim'), 'error');
+            wc_add_notice(__('Order not found.', 'payplus-payment-gateway-slim'), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
         }
@@ -491,7 +491,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $payment_link = $this->get_or_create_payment_link($order);
 
             if (is_wp_error($payment_link)) {
-                wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(), 'error');
+                wc_add_notice(__('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(), 'error');
                 wp_safe_redirect(wc_get_checkout_url());
                 exit;
             }
@@ -505,7 +505,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             if (is_wp_error($payment_link)) {
                 wc_print_notice(
-                    __('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(),
+                    __('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(),
                     'error'
                 );
                 return;
@@ -519,7 +519,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $payment_link = $this->generate_payment_link($order);
 
         if (is_wp_error($payment_link)) {
-            wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(), 'error');
+            wc_add_notice(__('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
         }
@@ -571,7 +571,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             <div id="payplus-slim-popup-container" style="position:relative;width:90%;max-width:550px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3);">
                 <button type="button" id="payplus-slim-popup-close"
                     style="position:absolute;top:8px;right:12px;z-index:10;background:none;border:none;font-size:24px;cursor:pointer;color:#666;"
-                    aria-label="<?php esc_attr_e('Close', 'payplus-slim'); ?>">&times;</button>
+                    aria-label="<?php esc_attr_e('Close', 'payplus-payment-gateway-slim'); ?>">&times;</button>
                 <iframe
                     id="pp_iframe"
                     src="<?php echo esc_url($url); ?>"
@@ -622,12 +622,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private function render_iframe_page(string $url, WC_Order $order): void
     {
         ?>
-        <section class="payplus-slim-iframe-page" aria-label="<?php esc_attr_e('Secure PayPlus payment', 'payplus-slim'); ?>">
+        <section class="payplus-slim-iframe-page" aria-label="<?php esc_attr_e('Secure PayPlus payment', 'payplus-payment-gateway-slim'); ?>">
             <iframe
                 id="pp_iframe"
                 class="payplus-slim-payment-iframe"
                 src="<?php echo esc_url($url); ?>"
-                title="<?php esc_attr_e('Secure PayPlus payment', 'payplus-slim'); ?>"
+                title="<?php esc_attr_e('Secure PayPlus payment', 'payplus-payment-gateway-slim'); ?>"
                 style="width:100%;height:<?php echo esc_attr($this->iframe_height); ?>px;border:0;display:block"
                 allow="payment *"
                 allowpaymentrequest>
@@ -706,26 +706,26 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 wp_safe_redirect($order->get_checkout_order_received_url());
                 exit;
             }
-            wp_die(esc_html__('Invalid or expired request.', 'payplus-slim'), 403);
+            wp_die(esc_html__('Invalid or expired request.', 'payplus-payment-gateway-slim'), 403);
         }
 
         $order_id = $this->get_order_id_from_request();
         if (!$order_id) {
-            wp_die(esc_html__('Missing order information.', 'payplus-slim'), 400);
+            wp_die(esc_html__('Missing order information.', 'payplus-payment-gateway-slim'), 400);
         }
 
         $order       = wc_get_order($order_id);
         $status_code = isset($_GET['status_code']) ? sanitize_text_field(wp_unslash($_GET['status_code'])) : '';
 
         if (!$order) {
-            wp_die(esc_html__('Order not found.', 'payplus-slim'), 404);
+            wp_die(esc_html__('Order not found.', 'payplus-payment-gateway-slim'), 404);
         }
 
         if ($status_code === '000' && !$this->order_is_finalized($order)) {
             $this->process_successful_return($order);
         } elseif ($status_code !== '000') {
             $this->log('Customer returned with failed status_code: ' . $status_code . ' for order #' . $order_id, 'warning');
-            wc_add_notice(__('Payment was not successful. Please try again.', 'payplus-slim'), 'error');
+            wc_add_notice(__('Payment was not successful. Please try again.', 'payplus-payment-gateway-slim'), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
         }
@@ -777,7 +777,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $transaction_uid = $order->get_meta('_payplus_slim_transaction_uid');
 
         if (empty($transaction_uid)) {
-            return new WP_Error('missing_txn', __('No PayPlus transaction found for this order.', 'payplus-slim'));
+            return new WP_Error('missing_txn', __('No PayPlus transaction found for this order.', 'payplus-payment-gateway-slim'));
         }
 
         $payload = [
@@ -802,11 +802,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $refund_txn = $body->data->transaction_uid ?? '';
             $this->log("Refund OK for order #{$order_id}, amount={$amount}, refund_txn={$refund_txn}");
             /* translators: 1: refund amount 2: refund transaction UID */
-            $order->add_order_note(sprintf(__('PayPlus refund of %1$s processed. Txn: %2$s', 'payplus-slim'), $amount, $refund_txn));
+            $order->add_order_note(sprintf(__('PayPlus refund of %1$s processed. Txn: %2$s', 'payplus-payment-gateway-slim'), $amount, $refund_txn));
             return true;
         }
 
-        $error = $body->results->description ?? __('Refund rejected by PayPlus.', 'payplus-slim');
+        $error = $body->results->description ?? __('Refund rejected by PayPlus.', 'payplus-payment-gateway-slim');
         $this->log("Refund rejected for order #{$order_id}: {$error}", 'error');
         return new WP_Error('refund_rejected', $error);
     }
@@ -919,7 +919,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $payload['refURL_origin'] = site_url();
         } else {
             if (!WC()->cart || WC()->cart->is_empty()) {
-                return new WP_Error('empty_cart', __('Cart is empty.', 'payplus-slim'));
+                return new WP_Error('empty_cart', __('Cart is empty.', 'payplus-payment-gateway-slim'));
             }
 
             $cart = WC()->cart;
@@ -960,7 +960,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             if ($shipping > 0) {
                 $items_total += $shipping;
                 $items[] = [
-                    'name'     => __('Shipping', 'payplus-slim'),
+                    'name'     => __('Shipping', 'payplus-payment-gateway-slim'),
                     'quantity' => 1,
                     'price'    => $shipping,
                 ];
@@ -970,7 +970,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
                 $items_total -= $discount;
                 $items[] = [
-                    'name'           => __('Discount', 'payplus-slim'),
+                    'name'           => __('Discount', 'payplus-payment-gateway-slim'),
                     'quantity'       => 1,
                     'price'          => $discount,
                     'discount_type'  => 'amount',
@@ -1151,7 +1151,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         check_ajax_referer('payplus_slim_hosted_confirm', 'nonce');
 
-        $raw_order_id = isset($_POST['order_id']) ? sanitize_text_field($_POST['order_id']) : '';
+        $raw_order_id = isset($_POST['order_id'])
+            ? sanitize_text_field(wp_unslash($_POST['order_id']))
+            : '';
         $order_id = absint($raw_order_id);
         $page_request_uid = isset($_POST['page_request_uid'])
             ? sanitize_text_field(wp_unslash($_POST['page_request_uid']))
@@ -1203,7 +1205,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ]);
         } else {
             wp_send_json_error([
-                'message' => __('Payment verification failed. Please contact support.', 'payplus-slim'),
+                'message' => __('Payment verification failed. Please contact support.', 'payplus-payment-gateway-slim'),
             ], 500);
         }
     }
@@ -1278,7 +1280,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($shipping > 0) {
             $items_total += $shipping;
             $items[] = [
-                'name'     => __('Shipping', 'payplus-slim'),
+                'name'     => __('Shipping', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => $shipping,
             ];
@@ -1288,7 +1290,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
             $items_total -= $discount;
             $items[] = [
-                'name'           => __('Discount', 'payplus-slim'),
+                'name'           => __('Discount', 'payplus-payment-gateway-slim'),
                 'quantity'       => 1,
                 'price'          => $discount,
                 'discount_type'  => 'amount',
@@ -1410,7 +1412,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             $this->log("GenerateLink failed for order #{$order_id}: " . $response->get_error_message(), 'error');
-            return new WP_Error('api_error', __('Could not connect to payment provider.', 'payplus-slim'));
+            return new WP_Error('api_error', __('Could not connect to payment provider.', 'payplus-payment-gateway-slim'));
         }
 
         $body = json_decode(wp_remote_retrieve_body($response), false);
@@ -1527,7 +1529,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($shipping > 0) {
             $items_total += $shipping;
             $items[] = [
-                'name'     => $order->get_shipping_method() ?: __('Shipping', 'payplus-slim'),
+                'name'     => $order->get_shipping_method() ?: __('Shipping', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => $shipping,
                 'vat_type' => 0,
@@ -1539,7 +1541,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if ($diff > 0.01) {
             $items[] = [
-                'name'           => __('Discount', 'payplus-slim'),
+                'name'           => __('Discount', 'payplus-payment-gateway-slim'),
                 'quantity'       => 1,
                 'price'          => $diff,
                 'discount_type'  => 'amount',
@@ -1548,7 +1550,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ];
         } elseif ($diff < -0.01) {
             $items[] = [
-                'name'     => __('Adjustment', 'payplus-slim'),
+                'name'     => __('Adjustment', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => abs($diff),
                 'vat_type' => 0,
@@ -1621,7 +1623,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             $this->log("IPN verify failed for order #{$order_id}: " . $response->get_error_message(), 'error');
-            $order->add_order_note(__('PayPlus IPN verification failed — manual review needed.', 'payplus-slim'));
+            $order->add_order_note(__('PayPlus IPN verification failed — manual review needed.', 'payplus-payment-gateway-slim'));
             $order->update_status('on-hold');
             $order->save();
             return;
@@ -1644,7 +1646,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $order->add_order_note(
                     sprintf(
                         /* translators: 1: paid amount, 2: expected order amount */
-                        __('PayPlus payment amount mismatch. Paid: %1$s; expected: %2$s. Manual review required.', 'payplus-slim'),
+                        __('PayPlus payment amount mismatch. Paid: %1$s; expected: %2$s. Manual review required.', 'payplus-payment-gateway-slim'),
                         $paid_amount,
                         $order_amount
                     )
@@ -1661,7 +1663,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $error = $body->results->description ?? 'Unknown';
         $this->log("IPN rejected for order #{$order_id}: {$error}", 'error');
-        $order->add_order_note(__('PayPlus IPN rejected: ', 'payplus-slim') . $error);
+        $order->add_order_note(__('PayPlus IPN rejected: ', 'payplus-payment-gateway-slim') . $error);
         $order->save();
     }
 
@@ -1686,11 +1688,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $number = $data->number ?? '';
 
         if ($type === 'Approval') {
-            $order->update_status('on-hold', __('PayPlus authorization. Voucher: ', 'payplus-slim') . $number);
+            $order->update_status('on-hold', __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number);
         } elseif ($this->successful_status === 'processing') {
             $order->payment_complete($data->transaction_uid ?? '');
         } else {
-            $order->update_status($this->successful_status, __('PayPlus payment confirmed. Voucher: ', 'payplus-slim') . $number);
+            $order->update_status($this->successful_status, __('PayPlus payment confirmed. Voucher: ', 'payplus-payment-gateway-slim') . $number);
         }
 
         $order->save();
@@ -1703,13 +1705,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     private function get_order_id_from_request(): int
     {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Return requests validate their nonce; callbacks are verified through the PayPlus IPN API.
         if (isset($_REQUEST['more_info'])) {
-            return absint($_REQUEST['more_info']);
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See method-level callback verification note above.
+            return absint(wp_unslash($_REQUEST['more_info']));
         }
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Return requests validate their nonce; callbacks are verified through the PayPlus IPN API.
         if (isset($_REQUEST['success_order_id'])) {
-            return absint($_REQUEST['success_order_id']);
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See method-level callback verification note above.
+            return absint(wp_unslash($_REQUEST['success_order_id']));
         }
         return 0;
     }
@@ -1777,9 +1781,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     private function debug_log(string $message): void
     {
-        if (defined('WP_DEBUG') && WP_DEBUG) {
-            error_log('[PayPlus Slim Hosted] ' . $message);
+        if ($this->logging_enabled) {
+            wc_get_logger()->log('info', $message, ['source' => 'payplus-slim-hosted']);
         }
-        wc_get_logger()->log('info', $message, ['source' => 'payplus-slim-hosted']);
     }
 }

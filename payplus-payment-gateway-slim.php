@@ -10,7 +10,7 @@
  * Author: PayPlus LTD
  * Author URI: https://www.payplus.co.il/
  * License: GPLv2 or later
- * Text Domain: payplus-slim
+ * Text Domain: payplus-payment-gateway-slim
  */
 
 defined('ABSPATH') || exit;
