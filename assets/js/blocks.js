@@ -55,6 +55,11 @@
     const maxInstallments = gatewayData.maxInstallments || 1;
     const isRtl = !!gatewayData.isRtl;
 
+    // Set to true when PayPlus returns a server-side payment error so that the
+    // NEXT time the Content component mounts (user switched away and back), a
+    // fresh hosted page is generated instead of reusing potentially-stale UUIDs.
+    let hostedFieldsNeedsRegen = false;
+
     // ─── Popup Overlay Component ─────────────────────────────────────────────────
 
     const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, onClose }) => {
@@ -318,23 +323,56 @@
             const hf = new PayPlusHostedFieldsDom();
             initSdkInstance(hf, direction, expiryPlaceholder);
 
-            hf.CreatePaymentPage({
+            let mounted = true;
+            let revealTimer = null;
+
+            const revealForm = () => {
+                if (!mounted || !containerRef.current) return;
+
+                const form = containerRef.current.querySelector("#payment-form");
+                if (form) {
+                    form.style.display = "flex";
+                    form.style.visibility = "visible";
+                }
+            };
+
+            const revealIfFramesExist = () => {
+                if (!mounted || !containerRef.current) return;
+
+                const hasCardFrame = !!containerRef.current.querySelector("#cc iframe");
+                const hasCvvFrame = !!containerRef.current.querySelector("#cvv iframe");
+
+                // Password-manager WebAuthn bridges can throw inside PayPlus's
+                // cross-origin iframes and prevent InitPaymentPage from settling.
+                // If PayPlus already mounted its fields, do not leave the whole
+                // payment form hidden because of that unrelated extension error.
+                if (hasCardFrame && hasCvvFrame) {
+                    revealForm();
+                }
+            };
+
+            Promise.resolve(hf.CreatePaymentPage({
                 hosted_fields_uuid: hostedData.hosted_fields_uuid,
                 page_request_uid: hostedData.page_request_uid,
                 origin: hostedData.origin,
-            }).then(() => {
-                hf.InitPaymentPage.then(() => {
-                    const form = containerRef.current
-                        ? containerRef.current.querySelector("#payment-form")
-                        : null;
-                    if (form) {
-                        form.style.display = "flex";
-                        form.style.visibility = "visible";
-                    }
-                });
-            });
+            }))
+                .then(() => {
+                    revealTimer = window.setTimeout(revealIfFramesExist, 2500);
+
+                    return Promise.resolve(hf.InitPaymentPage)
+                        .then(revealForm)
+                        .catch(revealIfFramesExist);
+                })
+                .catch(revealIfFramesExist);
 
             onSdkReady(hf);
+
+            return () => {
+                mounted = false;
+                if (revealTimer) {
+                    window.clearTimeout(revealTimer);
+                }
+            };
         }, [sdkKey]);
 
         // Subscribe to cart total changes and update the hosted page amount
@@ -637,7 +675,6 @@
         const {
             onCheckoutSuccess,
             onCheckoutFail,
-            onPaymentProcessing,
             onPaymentSetup,
             onShippingRateSelectSuccess,
             onShippingRateSuccess,
@@ -650,6 +687,12 @@
         const [error, setError] = useState("");
         const [sdkKey, setSdkKey] = useState(0);
         const [isProcessing, setIsProcessing] = useState(false);
+        // True while we are fetching fresh UUIDs after a previous PayPlus error.
+        // HostedFieldsForm must not mount until this is false, otherwise the old
+        // and new SDK instances race over the same DOM elements.
+        const [isRegenerating, setIsRegenerating] = useState(
+            () => displayMode === "embedded" && hostedFieldsNeedsRegen
+        );
 
         const cartRevision = JSON.stringify({
             coupons: (billing && billing.appliedCoupons) || [],
@@ -700,6 +743,42 @@
             });
         }, [resetEmbeddedCheckout]);
 
+        // If a PayPlus server error occurred during the previous instance of this
+        // component (user got an error, switched away, then switched back), the
+        // old page_request_uid may be invalidated on PayPlus's server.
+        // Fetch fresh UUIDs BEFORE rendering HostedFieldsForm so there is never
+        // a concurrent stale-SDK-instance / fresh-SDK-instance race.
+        useEffect(() => {
+            if (displayMode !== "embedded") return;
+            if (!hostedFieldsNeedsRegen) return;
+            hostedFieldsNeedsRegen = false;
+
+            setError(__("Reinitializing payment fields...", "payplus-payment-gateway-slim"));
+
+            regenerateHostedPage()
+                .then((res) => {
+                    if (res && res.success && res.data) {
+                        hostedData = res.data;
+                        setError("");
+                    } else {
+                        setError(__(
+                            "Reinitialization failed. Please refresh the page.",
+                            "payplus-payment-gateway-slim"
+                        ));
+                    }
+                })
+                .catch(() => {
+                    setError(__(
+                        "Reinitialization failed. Please refresh the page.",
+                        "payplus-payment-gateway-slim"
+                    ));
+                })
+                .finally(() => {
+                    setIsRegenerating(false);
+                });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, []); // intentionally run only on mount
+
         const onSdkReady = useCallback((hfInstance) => {
             hfRef.current = hfInstance;
 
@@ -724,6 +803,11 @@
                         return;
                     }
 
+                    // Mark that the hosted page is in an error state.
+                    // If the user switches payment methods and comes back, the
+                    // component remount will call handleRegenerate() to get
+                    // fresh UUIDs instead of reusing the stale/errored page.
+                    hostedFieldsNeedsRegen = true;
                     setError(errMsg);
                     resetEmbeddedCheckout();
                     return;
@@ -788,15 +872,14 @@
         // creates the order.
         useEffect(() => {
             if (displayMode !== "embedded") return;
-            const paymentHook = onPaymentProcessing || onPaymentSetup;
-            if (!paymentHook) return;
+            if (!onPaymentSetup) return;
 
-            return paymentHook(() => {
+            return onPaymentSetup(() => {
                 setError("");
                 setIsProcessing(true);
                 return { type: emitResponse.responseTypes.SUCCESS };
             });
-        }, [onPaymentProcessing, onPaymentSetup, emitResponse]);
+        }, [onPaymentSetup, emitResponse]);
 
         // Validation or Store API failures must restore Blocks' checkout and
         // payment stores so the shopper can edit fields and try again.
@@ -910,14 +993,13 @@
         // Wait until WooCommerce has actually committed its success state.
         // Resetting inside onCheckoutSuccess is too early: core writes SUCCESS
         // after observers return and would overwrite our idle state.
+        // We only need checkoutStatus.isComplete — the deprecated paymentStatus
+        // properties are not needed here and emitted noisy console warnings.
         useEffect(() => {
             if (
                 !popupData ||
                 popupData.mode !== "inline" ||
-                !(
-                    (checkoutStatus && checkoutStatus.isComplete) ||
-                    (paymentStatus && paymentStatus.isSuccessful)
-                )
+                !(checkoutStatus && checkoutStatus.isComplete)
             ) {
                 return;
             }
@@ -930,7 +1012,6 @@
         }, [
             popupData,
             checkoutStatus && checkoutStatus.isComplete,
-            paymentStatus && paymentStatus.isSuccessful,
             resetEmbeddedCheckout,
         ]);
 
@@ -1013,7 +1094,7 @@
         // Determine what to render based on display mode
         const children = [];
 
-        if (displayMode === "embedded" && hostedData) {
+        if (displayMode === "embedded" && hostedData && !isRegenerating) {
             children.push(
                 createElement(HostedFieldsForm, { key: "hf-" + sdkKey, onSdkReady: onSdkReady, sdkKey: sdkKey })
             );
@@ -1025,6 +1106,14 @@
                     }, error)
                 );
             }
+        } else if (displayMode === "embedded" && isRegenerating && error) {
+            // Show the "Reinitializing…" message while fetching fresh UUIDs
+            children.push(
+                createElement("div", {
+                    key: "regen",
+                    style: { color: "#555", marginTop: "8px", fontSize: "14px" },
+                }, error)
+            );
         } else if (description) {
             children.push(createElement("p", { key: "desc" }, description));
         }

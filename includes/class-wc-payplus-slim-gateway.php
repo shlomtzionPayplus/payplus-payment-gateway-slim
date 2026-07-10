@@ -1290,6 +1290,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         if ($this->order_is_finalized($order)) {
+            $this->finalize_session();
             wp_send_json_success([
                 'redirect' => $order->get_checkout_order_received_url(),
             ]);

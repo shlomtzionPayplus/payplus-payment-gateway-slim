@@ -202,10 +202,7 @@
             if (
                 !frame ||
                 frame.mode !== "inline" ||
-                !(
-                    (checkoutStatus && checkoutStatus.isComplete) ||
-                    (paymentStatus && paymentStatus.isSuccessful)
-                )
+                !(checkoutStatus && checkoutStatus.isComplete)
             ) {
                 return;
             }
@@ -215,7 +212,6 @@
         }, [
             frame,
             checkoutStatus && checkoutStatus.isComplete,
-            paymentStatus && paymentStatus.isSuccessful,
             resetCheckout,
         ]);
 
