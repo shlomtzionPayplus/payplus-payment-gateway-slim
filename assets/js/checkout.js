@@ -1,5 +1,5 @@
 /**
- * PayPlus Slim — Classic checkout same-page popup iframe.
+ * PayPlus Slim — Classic checkout payment-page iframe modes.
  *
  * Uses WooCommerce's official `checkout_place_order_success` event to intercept
  * the payment response. By modifying result.redirect to a hash fragment, WC's
@@ -15,6 +15,7 @@
     }
 
     var pollTimer = null;
+    var paymentFrameOpen = false;
     var iframeHeight = payplusSlim.iframeHeight || 600;
 
     $("form.checkout").on(
@@ -22,7 +23,7 @@
         function (event, result) {
             if (
                 !result ||
-                !result.payplus_slim_popup ||
+                !result.payplus_slim_payment_iframe ||
                 !result.payplus_slim_payment_url
             ) {
                 return; // Not ours — let WC proceed normally
@@ -39,16 +40,69 @@
                     .unblock();
             }, 100);
 
-            openPopup(
+            openPaymentFrame(
                 result.payplus_slim_payment_url,
                 result.payplus_slim_received_url,
-                result.payplus_slim_order_id
+                result.payplus_slim_order_id,
+                result.payplus_slim_popup ? "popup" : "inline"
             );
         }
     );
 
+    function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, mode) {
+        if (mode === "inline") {
+            openInline(paymentUrl, orderReceivedUrl, orderId);
+            return;
+        }
+
+        openPopup(paymentUrl, orderReceivedUrl, orderId);
+    }
+
+    function createIframe(paymentUrl) {
+        return $(
+            '<iframe class="payplus-slim-payment-iframe" title="Secure PayPlus payment" allow="payment *" allowpaymentrequest></iframe>'
+        )
+            .attr("id", "pp_iframe")
+            .attr("src", paymentUrl)
+            .css({
+                border: 0,
+                display: "block",
+                height: iframeHeight + "px",
+                maxWidth: "none",
+                width: "100%",
+            });
+    }
+
+    function openInline(paymentUrl, orderReceivedUrl, orderId) {
+        removePaymentFrames();
+
+        var paymentBox = $(
+            "li.payment_method_payplus-slim .payment_box.payment_method_payplus-slim"
+        ).first();
+
+        if (!paymentBox.length) {
+            paymentBox = $(".payment_box.payment_method_payplus-slim").first();
+        }
+
+        if (!paymentBox.length) {
+            window.location.href = paymentUrl;
+            return;
+        }
+
+        paymentBox
+            .show()
+            .append(
+                $('<div class="payplus-slim-inline-frame"></div>').append(
+                    createIframe(paymentUrl)
+                )
+            );
+
+        paymentFrameOpen = true;
+        startPolling(orderId, orderReceivedUrl);
+    }
+
     function openPopup(paymentUrl, orderReceivedUrl, orderId) {
-        removePopup();
+        removePaymentFrames();
 
         var overlay = $(
             '<div id="payplus-slim-popup-overlay"></div>'
@@ -59,29 +113,26 @@
         var closeBtn = $(
             '<button type="button" id="payplus-slim-popup-close" aria-label="Close">&times;</button>'
         );
-        var iframe = $(
-            '<iframe id="payplus-slim-iframe" allowpaymentrequest></iframe>'
-        )
-            .attr("src", paymentUrl)
-            .css("height", iframeHeight + "px");
+        var iframe = createIframe(paymentUrl);
 
         container.append(closeBtn, iframe);
         overlay.append(container);
         $("body").append(overlay);
+        paymentFrameOpen = true;
 
         closeBtn.on("click", function () {
-            removePopup();
+            removePaymentFrames();
         });
 
         overlay.on("click", function (e) {
             if (e.target === overlay[0]) {
-                removePopup();
+                removePaymentFrames();
             }
         });
 
         $(document).on("keydown.payplusSlim", function (e) {
             if (e.key === "Escape") {
-                removePopup();
+                removePaymentFrames();
             }
         });
 
@@ -112,9 +163,45 @@
         }
     }
 
-    function removePopup() {
+    function removePaymentFrames() {
+        var wasOpen = paymentFrameOpen;
+        paymentFrameOpen = false;
         stopPolling();
         $("#payplus-slim-popup-overlay").remove();
+        $(".payplus-slim-inline-frame").remove();
         $(document).off("keydown.payplusSlim");
+        return wasOpen;
     }
+
+    function resetCheckoutAfterPaymentFrame() {
+        if (!removePaymentFrames()) {
+            return;
+        }
+
+        $("form.checkout")
+            .removeClass("processing")
+            .unblock();
+        $("#place_order")
+            .prop("disabled", false)
+            .removeClass("disabled");
+    }
+
+    $(document.body).on(
+        "change.payplusSlim",
+        "input[name='payment_method']",
+        function () {
+            if (this.value !== "payplus-slim") {
+                resetCheckoutAfterPaymentFrame();
+            }
+        }
+    );
+
+    // WooCommerce fires update_checkout before recalculating/replacing checkout
+    // fragments for shipping, coupons, gift cards, addresses, and totals.
+    // A generated PayPlus page belongs to the previous order snapshot and must
+    // be closed before that refresh begins.
+    $(document.body).on(
+        "update_checkout.payplusSlim applied_coupon.payplusSlim removed_coupon.payplusSlim",
+        resetCheckoutAfterPaymentFrame
+    );
 })(jQuery);

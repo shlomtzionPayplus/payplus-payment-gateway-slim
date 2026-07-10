@@ -42,7 +42,7 @@ add_action('plugins_loaded', function () {
         return $gateways;
     });
 
-    // Enqueue frontend scripts for popup mode
+    // Enqueue checkout assets for configured iframe/hosted-fields modes.
     add_action('wp_enqueue_scripts', function () {
         $gateways = WC()->payment_gateways();
         if (!$gateways) {
@@ -54,7 +54,7 @@ add_action('plugins_loaded', function () {
         }
     });
 
-    // AJAX: order status polling for popup mode
+    // AJAX: order status polling for payment-page iframe modes.
     $poll_handler = function () {
         check_ajax_referer('payplus_slim_poll', 'nonce');
 
@@ -68,7 +68,7 @@ add_action('plugins_loaded', function () {
             wp_send_json_error(null, 404);
         }
 
-        $completed = in_array($order->get_status(), ['processing', 'completed'], true);
+        $completed = in_array($order->get_status(), ['processing', 'completed', 'on-hold'], true);
         wp_send_json_success(['completed' => $completed]);
     };
 

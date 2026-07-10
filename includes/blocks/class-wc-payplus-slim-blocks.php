@@ -15,10 +15,10 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
 
         $display_mode = $this->settings['display_mode'] ?? 'redirect';
 
-        if ($display_mode === 'popup_iframe') {
+        if (in_array($display_mode, ['popup_iframe', 'inline_iframe'], true)) {
             add_action(
                 'woocommerce_rest_checkout_process_payment_with_context',
-                [$this, 'inject_popup_data'],
+                [$this, 'inject_payment_page_data'],
                 10,
                 2
             );
@@ -66,14 +66,20 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             );
         }
 
-        wp_register_script($handle, $asset_url, $deps, PAYPLUS_SLIM_VERSION, true);
+        wp_register_script(
+            $handle,
+            $asset_url,
+            $deps,
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/blocks.js'),
+            true
+        );
 
-        if ($display_mode === 'popup_iframe') {
+        if (in_array($display_mode, ['popup_iframe', 'inline_iframe', 'iframe_page'], true)) {
             wp_register_style(
                 'payplus-slim-blocks-style',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
                 [],
-                PAYPLUS_SLIM_VERSION
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
             );
             wp_enqueue_style('payplus-slim-blocks-style');
         }
@@ -147,10 +153,10 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
     }
 
     /**
-     * After process_payment runs in blocks context for popup mode,
-     * inject the payment URL into payment_details.
+     * After process_payment runs in a same-page payment-page mode, inject the
+     * iframe data into Store API payment_details.
      */
-    public function inject_popup_data(PaymentContext $context, PaymentResult &$result): void
+    public function inject_payment_page_data(PaymentContext $context, PaymentResult &$result): void
     {
         if ($context->payment_method !== $this->name) {
             return;
@@ -167,7 +173,8 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             $payment_link = $gateway->get_payment_link_for_order($order);
 
             if (is_wp_error($payment_link)) {
-                $payment_details = $result->payment_details;
+                /** @var array<string, mixed> $payment_details */
+                $payment_details = (array) $result->payment_details;
                 $payment_details['errorMessage'] = $payment_link->get_error_message();
                 $result->set_payment_details($payment_details);
                 $result->set_status('error');
@@ -175,11 +182,17 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             }
         }
 
-        $payment_details = $result->payment_details;
-        $payment_details['payplus_slim_popup']        = true;
-        $payment_details['payplus_slim_payment_url']  = $payment_link;
-        $payment_details['payplus_slim_order_id']     = $order->get_id();
-        $payment_details['payplus_slim_received_url'] = $order->get_checkout_order_received_url();
+        $display_mode = $this->settings['display_mode'] ?? 'redirect';
+        $is_popup     = $display_mode === 'popup_iframe';
+
+        /** @var array<string, mixed> $payment_details */
+        $payment_details = (array) $result->payment_details;
+        $payment_details['payplus_slim_payment_iframe'] = true;
+        $payment_details['payplus_slim_popup']          = $is_popup;
+        $payment_details['payplus_slim_inline']         = !$is_popup;
+        $payment_details['payplus_slim_payment_url']    = $payment_link;
+        $payment_details['payplus_slim_order_id']       = $order->get_id();
+        $payment_details['payplus_slim_received_url']   = $order->get_checkout_order_received_url();
         $result->set_payment_details($payment_details);
 
         $result->set_redirect_url('');
@@ -198,7 +211,8 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
 
         $order = $context->order;
 
-        $payment_details = $result->payment_details;
+        /** @var array<string, mixed> $payment_details */
+        $payment_details = (array) $result->payment_details;
         $payment_details['payplus_slim_hosted_fields'] = true;
         $payment_details['payplus_slim_order_id']      = $order->get_id();
         $payment_details['payplus_slim_received_url']  = $order->get_checkout_order_received_url();

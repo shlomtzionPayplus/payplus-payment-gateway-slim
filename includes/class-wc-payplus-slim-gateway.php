@@ -15,13 +15,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private int $iframe_height;
     private int $max_installments;
     private string $paying_vat;
+    private bool $hide_other_charge_methods;
+    private bool $auto_load_apple_pay_script;
 
     public function __construct()
     {
         $this->id                 = 'payplus-slim';
         $this->has_fields         = false;
         $this->method_title       = __('PayPlus Slim', 'payplus-slim');
-        $this->method_description = __('Slim PayPlus gateway — redirect or popup iframe.', 'payplus-slim');
+        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-slim');
         $this->supports           = ['products', 'refunds'];
 
         $this->init_form_fields();
@@ -40,6 +42,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
         $this->max_installments = (int) $this->get_option('max_installments', 1);
         $this->paying_vat       = $this->get_option('paying_vat', 'yes');
+        $hide_other_methods     = $this->get_option('hide_other_charge_methods', 'yes');
+        $this->hide_other_charge_methods = in_array($hide_other_methods, ['yes', '1'], true);
+        $this->auto_load_apple_pay_script = $this->get_option('auto_load_apple_pay_script', 'yes') === 'yes';
 
         if ($this->display_mode === 'embedded') {
             $this->has_fields = true;
@@ -91,19 +96,40 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('How the payment page is presented to the customer.', 'payplus-slim'),
                 'desc_tip'    => true,
                 'options'     => [
-                    'redirect'      => __('Redirect (full page)', 'payplus-slim'),
-                    'popup_iframe'  => __('Popup iFrame', 'payplus-slim'),
-                    'embedded'      => __('Embedded (hosted fields)', 'payplus-slim'),
+                    'redirect'       => __('Redirect to PayPlus', 'payplus-slim'),
+                    'inline_iframe'  => __('Payment page iFrame — same checkout page', 'payplus-slim'),
+                    'iframe_page'    => __('Payment page iFrame — next page', 'payplus-slim'),
+                    'popup_iframe'   => __('Payment page popup iFrame', 'payplus-slim'),
+                    'embedded'       => __('PayPlus Embedded (hosted fields)', 'payplus-slim'),
                 ],
                 'default' => 'redirect',
             ],
             'iframe_height' => [
                 'title'       => __('iFrame Height (px)', 'payplus-slim'),
                 'type'        => 'number',
-                'description' => __('Height of the popup iframe in pixels.', 'payplus-slim'),
+                'description' => __('Height of payment-page iframes in pixels.', 'payplus-slim'),
                 'desc_tip'    => true,
                 'default'     => 600,
                 'custom_attributes' => ['min' => '300', 'max' => '1200', 'step' => '50'],
+            ],
+            'hide_other_charge_methods' => [
+                'title'       => __('Hide Other Payment Methods On Payment Page', 'payplus-slim'),
+                'type'        => 'select',
+                'description' => __('Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded hosted fields.', 'payplus-slim'),
+                'desc_tip'    => true,
+                'options'     => [
+                    'no'  => __('No — show all available payment methods', 'payplus-slim'),
+                    'yes' => __('Yes — show only credit card', 'payplus-slim'),
+                ],
+                'default' => 'yes',
+            ],
+            'auto_load_apple_pay_script' => [
+                'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Enable Apple Pay inside PayPlus payment-page iframes', 'payplus-slim'),
+                'description' => __('Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout.', 'payplus-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
             ],
             'max_installments' => [
                 'title'       => __('Max Installments', 'payplus-slim'),
@@ -207,12 +233,26 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Enqueue frontend assets on checkout for popup mode (classic checkout).
+     * Enqueue frontend assets for payment-page iframe modes.
      */
     public function enqueue_checkout_scripts(): void
     {
         if (!is_checkout()) {
             return;
+        }
+
+        $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
+        if (
+            $this->auto_load_apple_pay_script
+            && in_array($this->display_mode, $payment_page_iframe_modes, true)
+        ) {
+            wp_enqueue_script(
+                'payplus-slim-apple-pay-payment-page',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayeScriptV2.js',
+                ['jquery'],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayeScriptV2.js'),
+                true
+            );
         }
 
         if ($this->display_mode === 'embedded') {
@@ -229,7 +269,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
-        if ($this->display_mode !== 'popup_iframe') {
+        // Checkout Blocks loads its own registered payment-method script and
+        // style. The classic jQuery integration must not run there.
+        if ($this->is_blocks_checkout_page()) {
+            return;
+        }
+
+        if (!in_array($this->display_mode, $payment_page_iframe_modes, true)) {
             return;
         }
 
@@ -237,14 +283,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'payplus-slim-checkout',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
             [],
-            PAYPLUS_SLIM_VERSION
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
         );
 
         wp_enqueue_script(
             'payplus-slim-checkout',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.js',
             ['jquery'],
-            PAYPLUS_SLIM_VERSION,
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/checkout.js'),
             true
         );
 
@@ -252,6 +298,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'ajaxUrl'      => admin_url('admin-ajax.php'),
             'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
             'iframeHeight' => $this->iframe_height,
+            'displayMode'  => $this->display_mode,
         ]);
     }
 
@@ -365,8 +412,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * Process payment.
-     * - Redirect mode: sends customer to receipt page → PayPlus.
-     * - Popup mode: generates the link here and returns it for JS to open inline.
+     * - Redirect/next-page iframe: sends customer to WooCommerce's order-pay page.
+     * - Same-page/popup iframe: returns payment details for the checkout client.
      */
     public function process_payment($order_id): array
     {
@@ -395,7 +442,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ];
         }
 
-        if ($this->display_mode === 'popup_iframe') {
+        if (in_array($this->display_mode, ['popup_iframe', 'inline_iframe'], true)) {
             $payment_link = $this->generate_payment_link($order);
 
             if (is_wp_error($payment_link)) {
@@ -407,14 +454,17 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $order->update_meta_data('_payplus_slim_payment_url', $payment_link);
             $order->save();
 
-            // Classic checkout JS intercepts this response and opens the popup in-place.
+            $is_popup = $this->display_mode === 'popup_iframe';
+
             return [
-                'result'                    => 'success',
-                'redirect'                  => $order->get_checkout_payment_url(true),
-                'payplus_slim_popup'        => true,
-                'payplus_slim_payment_url'  => $payment_link,
-                'payplus_slim_order_id'     => $order_id,
-                'payplus_slim_received_url' => $order->get_checkout_order_received_url(),
+                'result'                       => 'success',
+                'redirect'                     => $order->get_checkout_payment_url(true),
+                'payplus_slim_payment_iframe'  => true,
+                'payplus_slim_popup'           => $is_popup,
+                'payplus_slim_inline'          => !$is_popup,
+                'payplus_slim_payment_url'     => $payment_link,
+                'payplus_slim_order_id'        => $order_id,
+                'payplus_slim_received_url'    => $order->get_checkout_order_received_url(),
             ];
         }
 
@@ -425,8 +475,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Receipt page — for redirect mode, generates link and redirects.
-     * For popup mode on classic checkout, renders the iframe overlay.
+     * Receipt page for redirect and next-page iframe modes.
      */
     public function receipt_page(int $order_id): void
     {
@@ -439,7 +488,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         if ($this->display_mode === 'popup_iframe') {
-            $payment_link = $this->generate_payment_link($order);
+            $payment_link = $this->get_or_create_payment_link($order);
 
             if (is_wp_error($payment_link)) {
                 wc_add_notice(__('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(), 'error');
@@ -448,6 +497,21 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             }
 
             $this->render_iframe_popup($payment_link, $order);
+            return;
+        }
+
+        if ($this->display_mode === 'iframe_page') {
+            $payment_link = $this->get_or_create_payment_link($order);
+
+            if (is_wp_error($payment_link)) {
+                wc_print_notice(
+                    __('Payment setup failed: ', 'payplus-slim') . $payment_link->get_error_message(),
+                    'error'
+                );
+                return;
+            }
+
+            $this->render_iframe_page($payment_link, $order);
             return;
         }
 
@@ -509,7 +573,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     style="position:absolute;top:8px;right:12px;z-index:10;background:none;border:none;font-size:24px;cursor:pointer;color:#666;"
                     aria-label="<?php esc_attr_e('Close', 'payplus-slim'); ?>">&times;</button>
                 <iframe
-                    id="payplus-slim-iframe"
+                    id="pp_iframe"
                     src="<?php echo esc_url($url); ?>"
                     style="width:100%;height:<?php echo esc_attr($height); ?>px;border:none;display:block;"
                     allowpaymentrequest>
@@ -546,6 +610,78 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                         }
                     })
                     .catch(function() {});
+            }, 3000);
+        })();
+        </script>
+        <?php
+    }
+
+    /**
+     * Render a payment page in the normal WooCommerce order-pay content.
+     */
+    private function render_iframe_page(string $url, WC_Order $order): void
+    {
+        ?>
+        <section class="payplus-slim-iframe-page" aria-label="<?php esc_attr_e('Secure PayPlus payment', 'payplus-slim'); ?>">
+            <iframe
+                id="pp_iframe"
+                class="payplus-slim-payment-iframe"
+                src="<?php echo esc_url($url); ?>"
+                title="<?php esc_attr_e('Secure PayPlus payment', 'payplus-slim'); ?>"
+                style="width:100%;height:<?php echo esc_attr($this->iframe_height); ?>px;border:0;display:block"
+                allow="payment *"
+                allowpaymentrequest>
+            </iframe>
+        </section>
+        <?php
+        $this->render_iframe_status_script($order);
+    }
+
+    /**
+     * Reuse the URL generated during checkout when possible.
+     *
+     * @return string|WP_Error
+     */
+    private function get_or_create_payment_link(WC_Order $order)
+    {
+        $payment_link = (string) $order->get_meta('_payplus_slim_payment_url');
+        if ($payment_link !== '') {
+            return $payment_link;
+        }
+
+        $payment_link = $this->generate_payment_link($order);
+        if (!is_wp_error($payment_link)) {
+            $order->update_meta_data('_payplus_slim_payment_url', $payment_link);
+            $order->save();
+        }
+
+        return $payment_link;
+    }
+
+    /**
+     * Poll from the top-level order-pay page because PayPlus return navigation
+     * occurs inside the iframe.
+     */
+    private function render_iframe_status_script(WC_Order $order): void
+    {
+        ?>
+        <script>
+        (function () {
+            var timer = window.setInterval(function () {
+                var url = new URL(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>);
+                url.searchParams.set('action', 'payplus_slim_check_order');
+                url.searchParams.set('order_id', <?php echo (int) $order->get_id(); ?>);
+                url.searchParams.set('nonce', <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>);
+
+                window.fetch(url.toString(), { credentials: 'same-origin' })
+                    .then(function (response) { return response.json(); })
+                    .then(function (response) {
+                        if (response.success && response.data && response.data.completed) {
+                            window.clearInterval(timer);
+                            window.location.assign(<?php echo wp_json_encode($order->get_checkout_order_received_url()); ?>);
+                        }
+                    })
+                    .catch(function () {});
             }, 3000);
         })();
         </script>
@@ -976,6 +1112,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $payload = $this->build_payload($order);
         $payload['hosted_fields'] = true;
+        unset($payload['hide_other_charge_methods'], $payload['charge_default']);
 
         $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload);
 
@@ -1318,7 +1455,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'sendEmailApproval'         => false,
             'sendEmailFailure'          => false,
             'create_token'              => false,
-            'hide_other_charge_methods' => true,
+            'hide_other_charge_methods' => $this->hide_other_charge_methods,
             'charge_default'            => 'credit-card',
         ];
 

@@ -38,11 +38,42 @@
     color: #000;
 }
 
-#payplus-slim-iframe {
+#pp_iframe {
     width: 100%;
     height: 600px;
     border: none;
     display: block;
+}
+
+.payplus-slim-payment-iframe {
+    border: 0;
+    display: block;
+    max-width: none !important;
+    width: 100%;
+}
+
+.payplus-slim-inline-frame,
+.payplus-slim-iframe-page {
+    background: #fff;
+    box-sizing: border-box;
+    margin-top: 1rem;
+    overflow: hidden;
+    width: 100%;
+}
+
+.wc-block-components-payment-method-content .payplus-slim-inline-frame,
+.wc-block-components-payment-method-content .payplus-slim-payment-iframe {
+    max-width: none !important;
+    width: 100% !important;
+}
+
+.payplus-slim-inline-frame {
+    border-radius: 4px;
+}
+
+.payplus-slim-iframe-page {
+    margin: 0 auto;
+    max-width: 700px;
 }
 
 @keyframes ppSlimFadeIn {
@@ -62,7 +93,11 @@
         border-radius: 4px;
     }
 
-    #payplus-slim-iframe {
+    #pp_iframe {
         height: 80vh;
+    }
+
+    .payplus-slim-payment-iframe {
+        min-height: 70vh;
     }
 }

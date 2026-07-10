@@ -1,9 +1,11 @@
 /**
  * PayPlus Slim — WooCommerce Blocks checkout integration.
  *
- * Supports three display modes:
+ * Supports five display modes:
  * - redirect: standard redirect to PayPlus payment page
  * - popup_iframe: opens payment page in a popup overlay
+ * - inline_iframe: renders the payment page inside the selected method
+ * - iframe_page: renders the payment page on WooCommerce's order-pay page
  * - embedded: renders hosted fields (PayPlus Embedded) inline
  *
  * Uses WC Blocks official APIs:
@@ -100,12 +102,61 @@
                     "\u00D7"
                 ),
                 createElement("iframe", {
-                    id: "payplus-slim-iframe",
+                    id: "pp_iframe",
                     src: paymentUrl,
                     style: { height: iframeHeight + "px" },
                     allowpaymentrequest: "true",
                 })
             )
+        );
+    };
+
+    const InlinePaymentFrame = ({ paymentUrl, orderReceivedUrl, orderId }) => {
+        useEffect(() => {
+            if (!orderId) return;
+
+            const interval = setInterval(() => {
+                fetch(
+                    ajaxUrl +
+                        "?action=payplus_slim_check_order&order_id=" +
+                        orderId +
+                        "&nonce=" +
+                        pollNonce
+                )
+                    .then((r) => r.json())
+                    .then((res) => {
+                        if (res.success && res.data && res.data.completed) {
+                            clearInterval(interval);
+                            window.location.href = orderReceivedUrl;
+                        }
+                    })
+                    .catch(() => {});
+            }, 3000);
+
+            return () => clearInterval(interval);
+        }, [orderId, orderReceivedUrl]);
+
+        return createElement(
+            "div",
+            {
+                className: "payplus-slim-inline-frame",
+                style: { display: "block", maxWidth: "none", width: "100%" },
+            },
+            createElement("iframe", {
+                id: "pp_iframe",
+                className: "payplus-slim-payment-iframe",
+                src: paymentUrl,
+                title: "Secure PayPlus payment",
+                style: {
+                    border: 0,
+                    display: "block",
+                    height: iframeHeight + "px",
+                    maxWidth: "none",
+                    width: "100%",
+                },
+                allow: "payment *",
+                allowpaymentrequest: "true",
+            })
         );
     };
 
@@ -526,19 +577,42 @@
     // ─── Content Component ───────────────────────────────────────────────────────
 
     const Content = (props) => {
-        const { eventRegistration, emitResponse } = props;
+        const {
+            billing,
+            cartData,
+            checkoutStatus,
+            eventRegistration,
+            emitResponse,
+            paymentStatus,
+            shippingData,
+        } = props;
         const {
             onCheckoutSuccess,
             onCheckoutFail,
             onPaymentProcessing,
             onPaymentSetup,
+            onShippingRateSelectSuccess,
+            onShippingRateSuccess,
         } = eventRegistration || {};
         const [popupData, setPopupData] = useState(null);
         const hfRef = useRef(null);
         const pendingOrderIdRef = useRef(null);
+        const inlinePaymentOpenRef = useRef(false);
+        const inlineCartRevisionRef = useRef("");
         const [error, setError] = useState("");
         const [sdkKey, setSdkKey] = useState(0);
         const [isProcessing, setIsProcessing] = useState(false);
+
+        const cartRevision = JSON.stringify({
+            coupons: (billing && billing.appliedCoupons) || [],
+            fees: (cartData && cartData.cartFees) || [],
+            items: ((cartData && cartData.cartItems) || []).map((item) => ({
+                key: item.key,
+                quantity: item.quantity,
+            })),
+            selectedRates: (shippingData && shippingData.selectedRates) || [],
+            total: billing && billing.cartTotal,
+        });
 
         const resetEmbeddedCheckout = useCallback(() => {
             setIsProcessing(false);
@@ -674,7 +748,7 @@
             });
         }, [onCheckoutFail, resetEmbeddedCheckout]);
 
-        // Handle onCheckoutSuccess for both popup and embedded modes
+        // Handle onCheckoutSuccess for payment-page and hosted-fields modes.
         useEffect(() => {
             if (!onCheckoutSuccess) return;
 
@@ -682,24 +756,34 @@
                 const details =
                     data.processingResponse?.paymentDetails || {};
 
-                // Popup mode
+                // Same-page payment-page modes.
                 if (
-                    details.payplus_slim_popup &&
+                    details.payplus_slim_payment_iframe &&
                     details.payplus_slim_payment_url
                 ) {
-                    try {
-                        dispatch(CART_STORE_KEY).setIsCartDataStale(true);
-                    } catch (e) {}
-                    try {
-                        dispatch(CART_STORE_KEY).invalidateResolutionForStore();
-                    } catch (e) {}
+                    const isInline = !!details.payplus_slim_inline;
+
+                    if (!isInline) {
+                        try {
+                            dispatch(CART_STORE_KEY).setIsCartDataStale(true);
+                        } catch (e) {}
+                        try {
+                            dispatch(CART_STORE_KEY).invalidateResolutionForStore();
+                        } catch (e) {}
+                    }
 
                     setPopupData({
                         paymentUrl: details.payplus_slim_payment_url,
                         orderReceivedUrl:
                             details.payplus_slim_received_url || "",
                         orderId: details.payplus_slim_order_id || 0,
+                        mode: isInline ? "inline" : "popup",
                     });
+
+                    if (isInline) {
+                        inlinePaymentOpenRef.current = true;
+                        inlineCartRevisionRef.current = cartRevision;
+                    }
 
                     return true;
                 }
@@ -740,9 +824,10 @@
             });
 
             return unsubscribe;
-        }, [onCheckoutSuccess, emitResponse, resetEmbeddedCheckout]);
+        }, [onCheckoutSuccess, emitResponse, resetEmbeddedCheckout, cartRevision]);
 
         const closePopup = useCallback(() => {
+            inlinePaymentOpenRef.current = false;
             setPopupData(null);
 
             try {
@@ -758,6 +843,109 @@
                 dispatch(CART_STORE_KEY).invalidateResolutionForStore();
             } catch (e) {}
         }, []);
+
+        // Wait until WooCommerce has actually committed its success state.
+        // Resetting inside onCheckoutSuccess is too early: core writes SUCCESS
+        // after observers return and would overwrite our idle state.
+        useEffect(() => {
+            if (
+                !popupData ||
+                popupData.mode !== "inline" ||
+                !(
+                    (checkoutStatus && checkoutStatus.isComplete) ||
+                    (paymentStatus && paymentStatus.isSuccessful)
+                )
+            ) {
+                return;
+            }
+
+            const timer = window.setTimeout(() => {
+                resetEmbeddedCheckout();
+            }, 0);
+
+            return () => window.clearTimeout(timer);
+        }, [
+            popupData,
+            checkoutStatus && checkoutStatus.isComplete,
+            paymentStatus && paymentStatus.isSuccessful,
+            resetEmbeddedCheckout,
+        ]);
+
+        // Blocks unmounts this content when another payment method is selected,
+        // so reset during unmount instead of waiting for a prop change that this
+        // component will never receive.
+        useEffect(() => {
+            return () => {
+                if (!inlinePaymentOpenRef.current) {
+                    return;
+                }
+
+                inlinePaymentOpenRef.current = false;
+                resetEmbeddedCheckout();
+                try {
+                    dispatch(CART_STORE_KEY).setIsCartDataStale(true);
+                } catch (e) {}
+                try {
+                    dispatch(CART_STORE_KEY).invalidateResolutionForStore();
+                } catch (e) {}
+            };
+        }, [resetEmbeddedCheckout]);
+
+        // Coupons, cart edits, and other total-changing updates invalidate the
+        // order-bound PayPlus page that is currently displayed.
+        useEffect(() => {
+            if (!inlinePaymentOpenRef.current) {
+                return;
+            }
+
+            if (
+                inlineCartRevisionRef.current &&
+                inlineCartRevisionRef.current !== cartRevision
+            ) {
+                closePopup();
+                return;
+            }
+
+            inlineCartRevisionRef.current = cartRevision;
+        }, [cartRevision, closePopup]);
+
+        // Shipping changes have first-class Checkout Block observers. Clear the
+        // order-bound iframe after WooCommerce accepts either a newly selected
+        // rate or a newly calculated set of rates.
+        useEffect(() => {
+            if (displayMode !== "inline_iframe") {
+                return;
+            }
+
+            const unsubscribers = [];
+            [onShippingRateSelectSuccess, onShippingRateSuccess].forEach(
+                (registerObserver) => {
+                    if (!registerObserver) {
+                        return;
+                    }
+                    unsubscribers.push(
+                        registerObserver(() => {
+                            if (inlinePaymentOpenRef.current) {
+                                closePopup();
+                            }
+                            return true;
+                        })
+                    );
+                }
+            );
+
+            return () => {
+                unsubscribers.forEach((unsubscribe) => {
+                    if (typeof unsubscribe === "function") {
+                        unsubscribe();
+                    }
+                });
+            };
+        }, [
+            onShippingRateSelectSuccess,
+            onShippingRateSuccess,
+            closePopup,
+        ]);
 
         // Determine what to render based on display mode
         const children = [];
@@ -778,7 +966,7 @@
             children.push(createElement("p", { key: "desc" }, description));
         }
 
-        if (popupData) {
+        if (popupData && popupData.mode === "popup") {
             children.push(
                 createPortal(
                     createElement(PopupOverlay, {
@@ -790,6 +978,17 @@
                     }),
                     document.body
                 )
+            );
+        }
+
+        if (popupData && popupData.mode === "inline") {
+            children.push(
+                createElement(InlinePaymentFrame, {
+                    key: "inline-payment-page",
+                    paymentUrl: popupData.paymentUrl,
+                    orderReceivedUrl: popupData.orderReceivedUrl,
+                    orderId: popupData.orderId,
+                })
             );
         }
 
