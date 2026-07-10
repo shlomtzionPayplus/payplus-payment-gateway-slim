@@ -266,7 +266,10 @@
                     const form = containerRef.current
                         ? containerRef.current.querySelector("#payment-form")
                         : null;
-                    if (form) form.style.display = "flex";
+                    if (form) {
+                        form.style.display = "flex";
+                        form.style.visibility = "visible";
+                    }
                 });
             });
 
@@ -317,7 +320,10 @@
                 { className: "pp_iframe_h" },
                 createElement(
                     "div",
-                    { id: "payment-form" },
+                    // Keep the layout measurable while hiding the unprocessed
+                    // template. InitPaymentPage reveals it only after PayPlus
+                    // has applied its optional-field visibility configuration.
+                    { id: "payment-form", style: { visibility: "hidden" } },
                     createElement(
                         "div",
                         { className: "hf-main" },
