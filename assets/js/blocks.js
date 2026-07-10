@@ -1,19 +1,24 @@
 /**
  * PayPlus Slim — WooCommerce Blocks checkout integration.
  *
- * Uses WC Blocks' official APIs:
+ * Supports three display modes:
+ * - redirect: standard redirect to PayPlus payment page
+ * - popup_iframe: opens payment page in a popup overlay
+ * - embedded: renders hosted fields (PayPlus Embedded) inline
+ *
+ * Uses WC Blocks official APIs:
  * - onCheckoutSuccess observer to intercept successful payment
- * - payment_details from the Store API response to receive the popup URL
+ * - payment_details from Store API to receive data from process_payment
  * - CHECKOUT_STORE_KEY / PAYMENT_STORE_KEY dispatches to reset state on close
- * - CART_STORE_KEY to invalidate stale cart data after checkout
- * - createPortal for rendering the popup overlay outside the component tree
+ * - CART_STORE_KEY to invalidate stale cart data
+ * - createPortal for rendering overlays outside the component tree
  */
 ((registry, settings, element, htmlEntities, data, blocksData) => {
     "use strict";
 
     const { registerPaymentMethod } = registry;
     const { getSetting } = settings;
-    const { createElement, useState, useEffect, useCallback, createPortal } =
+    const { createElement, useState, useEffect, useCallback, useRef, createPortal, Fragment } =
         element;
     const { decodeEntities } = htmlEntities;
     const { dispatch } = data;
@@ -27,9 +32,16 @@
     const ajaxUrl = gatewayData.ajaxUrl || "";
     const pollNonce = gatewayData.pollNonce || "";
 
-    /**
-     * Popup overlay — portaled to document.body.
-     */
+    const { select, subscribe } = data;
+
+    // Hosted fields config (only present in embedded mode)
+    let hostedData = gatewayData.hostedData || null;
+    const confirmNonce = gatewayData.confirmNonce || "";
+    const maxInstallments = gatewayData.maxInstallments || 1;
+    const isRtl = !!gatewayData.isRtl;
+
+    // ─── Popup Overlay Component ─────────────────────────────────────────────────
+
     const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, onClose }) => {
         useEffect(() => {
             if (!orderId) return;
@@ -94,28 +106,450 @@
         );
     };
 
-    /**
-     * Content component — renders description normally, and opens the popup
-     * overlay (portaled to body) when checkout succeeds in popup mode.
-     */
+    // ─── Shared utility functions ───────────────────────────────────────────────
+
+    function updateHostedAmount() {
+        return fetch(ajaxUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "action=payplus_slim_update_hosted&nonce=" + encodeURIComponent(confirmNonce),
+        }).then((r) => r.json()).catch(() => {});
+    }
+
+    function regenerateHostedPage() {
+        return fetch(ajaxUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "action=payplus_slim_regenerate_hosted&nonce=" + encodeURIComponent(confirmNonce),
+        }).then((r) => r.json());
+    }
+
+    function initSdkInstance(hf, direction, expiryPlaceholder) {
+        hf.SetMainFields({
+            cc: {
+                elmSelector: "#cc",
+                wrapperElmSelector: "#cc-wrapper",
+                config: { placeholder: "1234 1234 1234 1234" },
+            },
+            expiryy: {
+                elmSelector: "#expiryy",
+                wrapperElmSelector: ".expiry-wrapper",
+            },
+            expirym: {
+                elmSelector: "#expirym",
+                wrapperElmSelector: ".expiry-wrapper",
+            },
+            expiry: {
+                elmSelector: "#expiry",
+                wrapperElmSelector: ".expiry-wrapper-full",
+                config: { placeholder: expiryPlaceholder },
+            },
+            cvv: {
+                elmSelector: "#cvv",
+                wrapperElmSelector: "#cvv-wrapper",
+                config: { placeholder: "CVV" },
+            },
+        })
+            .AddField("card_holder_id", "#id-number", "#id-number-wrapper")
+            .AddField("payments", "#payments", "#payments-wrapper")
+            .AddField("card_holder_name", "#card-holder-name", "#card-holder-name-wrapper")
+            .AddField("card_holder_phone", ".card-holder-phone", ".card-holder-phone-wrapper")
+            .AddField("card_holder_phone_prefix", ".card-holder-phone-prefix", ".card-holder-phone-prefix-wrapper")
+            .AddField("customer_name", "[name=customer_name]", ".customer_name-wrapper")
+            .AddField("vat_number", "[name=customer_id]", ".customer_id-wrapper")
+            .AddField("phone", "[name=phone]", ".phone-wrapper")
+            .AddField("email", "[name=email]", ".email-wrapper")
+            .AddField("contact_address", "[name=address]", ".address-wrapper")
+            .AddField("contact_country", "[name=country]", ".country-wrapper")
+            .AddField("custom_invoice_name", "#invoice-name", "#invoice-name-wrapper")
+            .AddField("notes", "[name=notes]", ".notes-wrapper")
+            .SetRecaptcha("#recaptcha")
+            .SetHostedFieldsStyles(
+                "::placeholder {color: #A2ADB5;} " +
+                    ".hf-inp-name-cc {font-size:1rem !important;text-align:" + direction + "} " +
+                    ".hf-inp-name-cvv {font-size:1rem !important;text-align:" + direction + "} " +
+                    ".hf-inp-name-expiry {text-align:" + direction + ";font-size:1rem}"
+            );
+    }
+
+    // ─── Hosted Fields Component ─────────────────────────────────────────────────
+
+    const HostedFieldsForm = ({ onSdkReady, sdkKey }) => {
+        const containerRef = useRef(null);
+        const sdkInitialized = useRef(false);
+        const lastCartTotal = useRef(null);
+
+        const direction = isRtl ? "right" : "left";
+        const opposite = isRtl ? "left" : "right";
+        const monthLabel = isRtl ? "\u05D7\u05D5\u05D3\u05E9" : "Month";
+        const yearLabel = isRtl ? "\u05E9\u05E0\u05D4" : "Year";
+        const expiryPlaceholder = isRtl
+            ? yearLabel + " / " + monthLabel
+            : monthLabel + " / " + yearLabel;
+
+        // Initialize SDK on mount
+        useEffect(() => {
+            if (sdkInitialized.current) return;
+            if (!containerRef.current) return;
+            if (!hostedData || !hostedData.hosted_fields_uuid) return;
+            if (typeof PayPlusHostedFieldsDom === "undefined") return;
+
+            const ccEl = containerRef.current.querySelector("#cc");
+            const cvvEl = containerRef.current.querySelector("#cvv");
+            if (!ccEl || !cvvEl) return;
+
+            sdkInitialized.current = true;
+
+            const hf = new PayPlusHostedFieldsDom();
+            initSdkInstance(hf, direction, expiryPlaceholder);
+
+            hf.CreatePaymentPage({
+                hosted_fields_uuid: hostedData.hosted_fields_uuid,
+                page_request_uid: hostedData.page_request_uid,
+                origin: hostedData.origin,
+            }).then(() => {
+                hf.InitPaymentPage.then(() => {
+                    const form = containerRef.current
+                        ? containerRef.current.querySelector("#payment-form")
+                        : null;
+                    if (form) form.style.display = "flex";
+                });
+            });
+
+            onSdkReady(hf);
+        }, [sdkKey]);
+
+        // Subscribe to cart total changes and update the hosted page amount
+        useEffect(() => {
+            const unsubscribe = subscribe(() => {
+                try {
+                    const cartTotals = select(CART_STORE_KEY).getCartTotals();
+                    const currentTotal = cartTotals ? cartTotals.total_price : null;
+                    if (lastCartTotal.current !== null && lastCartTotal.current !== currentTotal) {
+                        updateHostedAmount();
+                    }
+                    lastCartTotal.current = currentTotal;
+                } catch (e) {}
+            });
+            return unsubscribe;
+        }, []);
+
+        // Render the hosted fields HTML structure (mirrors templates/hosted-fields.php)
+        const installmentOptions = [];
+        for (let i = 1; i <= maxInstallments; i++) {
+            installmentOptions.push(
+                createElement("option", { key: i, value: i }, i)
+            );
+        }
+
+        const expiryFields = opposite === "right"
+            ? [
+                  createElement("span", { key: "yy", id: "expiryy", className: "fld-frame" }),
+                  createElement("span", { key: "sep", className: "seperator" }, " / "),
+                  createElement("span", { key: "mm", id: "expirym", className: "fld-frame" }),
+              ]
+            : [
+                  createElement("span", { key: "mm", id: "expirym", className: "fld-frame" }),
+                  createElement("span", { key: "sep", className: "seperator" }, " / "),
+                  createElement("span", { key: "yy", id: "expiryy", className: "fld-frame" }),
+              ];
+
+        return createElement(
+            "div",
+            { ref: containerRef },
+            createElement(
+                "div",
+                { className: "pp_iframe_h" },
+                createElement(
+                    "div",
+                    { id: "payment-form" },
+                    createElement(
+                        "div",
+                        { className: "hf-main" },
+                        createElement(
+                            "div",
+                            { className: "hf-col-4" },
+                            // Card holder name
+                            createElement(
+                                "div",
+                                { id: "card-holder-name-wrapper", className: "fld-wrapper" },
+                                createElement("label", null, isRtl ? "\u05E9\u05DD" : "Name"),
+                                createElement("input", {
+                                    type: "text",
+                                    id: "card-holder-name",
+                                    className: "forms-control",
+                                    defaultValue: "",
+                                    autoComplete: "cc-name",
+                                })
+                            ),
+                            // ID Number
+                            createElement(
+                                "div",
+                                { id: "id-number-wrapper", className: "fld-wrapper" },
+                                createElement("label", null, isRtl ? "\u05EA.\u05D6." : "ID Number"),
+                                createElement("input", {
+                                    id: "id-number",
+                                    type: "number",
+                                    className: "forms-control",
+                                    defaultValue: "",
+                                })
+                            ),
+                            // Invoice name
+                            createElement(
+                                "div",
+                                { className: "fld-wrapper", id: "invoice-name-wrapper" },
+                                createElement("label", null, isRtl ? "\u05E9\u05DD \u05DC\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA" : "Invoice Name"),
+                                createElement("input", {
+                                    type: "text",
+                                    id: "invoice-name",
+                                    className: "forms-control",
+                                    defaultValue: "",
+                                })
+                            ),
+                            // Phone
+                            createElement(
+                                "div",
+                                { className: "card-holder-phone-wrapper fld-wrapper" },
+                                createElement(
+                                    "div",
+                                    { className: "hf-col-12" },
+                                    createElement("label", null, isRtl ? "\u05D8\u05DC\u05E4\u05D5\u05DF" : "Phone"),
+                                    createElement(
+                                        "div",
+                                        { className: "hf-row", dir: "ltr" },
+                                        createElement(
+                                            "div",
+                                            { className: "hf-col-3" },
+                                            createElement(
+                                                "select",
+                                                { className: "form-select card-holder-phone-prefix", "aria-label": "Phone prefix", defaultValue: "972" },
+                                                createElement("option", { value: "1" }, "+1"),
+                                                createElement("option", { value: "20" }, "+20"),
+                                                createElement("option", { value: "27" }, "+27"),
+                                                createElement("option", { value: "30" }, "+30"),
+                                                createElement("option", { value: "31" }, "+31"),
+                                                createElement("option", { value: "972" }, "+972")
+                                            )
+                                        ),
+                                        createElement(
+                                            "div",
+                                            { className: "hf-col-9" },
+                                            createElement("input", {
+                                                type: "text",
+                                                id: "card-holder-phone",
+                                                placeholder: "999-999-9999",
+                                                className: "form-control card-holder-phone",
+                                                defaultValue: "",
+                                            })
+                                        )
+                                    )
+                                )
+                            ),
+                            // Card fields area
+                            createElement(
+                                "div",
+                                { className: "expiries" },
+                                // CC
+                                createElement(
+                                    "div",
+                                    { id: "cc-wrapper", className: "h-fld-wrapper" },
+                                    createElement("label", null, isRtl ? "\u05DE\u05E1\u05E4\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1" : "Card Number"),
+                                    createElement(
+                                        "div",
+                                        { id: "cCard" },
+                                        createElement("span", {
+                                            id: "cc",
+                                            className: "form-control fld-frame",
+                                            "data-hosted-fields-identifier": "cc",
+                                        })
+                                    )
+                                ),
+                                // Expiry full (merged)
+                                createElement(
+                                    "div",
+                                    { className: "expiry-wrapper-full expireCvvClass " + opposite },
+                                    createElement("span", { id: "expiry", className: "fld-frame" })
+                                ),
+                                // Expiry separate
+                                createElement(
+                                    "div",
+                                    { className: "expiry-wrapper expireCvvClass " + opposite },
+                                    ...expiryFields
+                                ),
+                                // CVV
+                                createElement(
+                                    "div",
+                                    { id: "cvv-fld", className: "expireCvvClass " + direction },
+                                    createElement(
+                                        "div",
+                                        { className: "hf-row", id: "cvv-wrapper" },
+                                        createElement("span", {
+                                            id: "cvv",
+                                            className: "fld-frame",
+                                            "data-hosted-fields-identifier": "main-form",
+                                        })
+                                    )
+                                )
+                            ),
+                            // Installments
+                            createElement(
+                                "div",
+                                { id: "payments-wrapper", className: "fld-wrapper" },
+                                createElement("label", null, isRtl ? "\u05EA\u05E9\u05DC\u05D5\u05DE\u05D9\u05DD" : "Installments"),
+                                createElement(
+                                    "select",
+                                    { className: "form-select", id: "payments", "aria-label": "Installments" },
+                                    ...installmentOptions
+                                )
+                            )
+                        ),
+                        // Hidden fields (customer data collected by SDK)
+                        createElement(
+                            "div",
+                            { className: "hf-col-4", style: { display: "none" } },
+                            createElement(
+                                "div",
+                                { className: "hf-row" },
+                                createElement("div", { className: "hf-col-12 wrapper customer_name-wrapper" },
+                                    createElement("input", { type: "text", name: "customer_name", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper customer_id-wrapper" },
+                                    createElement("input", { type: "text", name: "customer_id", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper phone-wrapper" },
+                                    createElement("input", { type: "text", name: "phone", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper email-wrapper" },
+                                    createElement("input", { type: "email", name: "email", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper address-wrapper" },
+                                    createElement("input", { type: "text", name: "address", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper country-wrapper" },
+                                    createElement("input", { type: "text", name: "country", className: "form-control", defaultValue: "" })
+                                ),
+                                createElement("div", { className: "hf-col-12 wrapper notes-wrapper" },
+                                    createElement("input", { type: "text", name: "notes", className: "form-control", defaultValue: "" })
+                                )
+                            )
+                        )
+                    )
+                )
+            ),
+            createElement("span", { id: "recaptcha" }),
+            createElement("div", { id: "pp-hf-error", style: { display: "none", color: "#dc3545", marginTop: "8px" } })
+        );
+    };
+
+    // ─── Content Component ───────────────────────────────────────────────────────
+
     const Content = (props) => {
         const { eventRegistration, emitResponse } = props;
         const { onCheckoutSuccess } = eventRegistration || {};
         const [popupData, setPopupData] = useState(null);
+        const hfRef = useRef(null);
+        const pendingOrderIdRef = useRef(null);
+        const [error, setError] = useState("");
+        const [sdkKey, setSdkKey] = useState(0);
 
+        const handleRegenerate = useCallback(() => {
+            setError(isRtl ? "\u05DE\u05D0\u05EA\u05D7\u05DC \u05DE\u05D7\u05D3\u05E9..." : "Reinitializing...");
+            regenerateHostedPage().then((res) => {
+                if (res && res.success && res.data) {
+                    hostedData = res.data;
+                    setSdkKey((k) => k + 1);
+                    setError("");
+                } else {
+                    setError(isRtl
+                        ? "\u05E9\u05D2\u05D9\u05D0\u05D4. \u05E8\u05E2\u05E0\u05E0/\u05D9 \u05D0\u05EA \u05D4\u05D3\u05E3."
+                        : "Error. Please refresh the page.");
+                }
+            }).catch(() => {
+                setError(isRtl
+                    ? "\u05E9\u05D2\u05D9\u05D0\u05D4. \u05E8\u05E2\u05E0\u05E0/\u05D9 \u05D0\u05EA \u05D4\u05D3\u05E3."
+                    : "Error. Please refresh the page.");
+            });
+        }, []);
+
+        const onSdkReady = useCallback((hfInstance) => {
+            hfRef.current = hfInstance;
+
+            hfInstance.Upon("pp_responseFromServer", (e) => {
+                const detail = e.detail;
+
+                if (detail.errors) {
+                    const errMsg =
+                        detail.errors[0].message ||
+                        detail.results.description ||
+                        "Payment error";
+                    const errCode = detail.results ? detail.results.error_code : 0;
+
+                    if (errMsg === "block-double-transactions" || errCode === 72) {
+                        handleRegenerate();
+                        return;
+                    }
+
+                    setError(errMsg);
+                    return;
+                }
+
+                if (detail.data && detail.data.status_code === "000") {
+                    // Use order ID from WC response, not SDK's more_info (which is a cart hash)
+                    const orderId = pendingOrderIdRef.current || detail.data.more_info;
+
+                    fetch(ajaxUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                        body:
+                            "action=payplus_slim_confirm_hosted&nonce=" +
+                            encodeURIComponent(confirmNonce) +
+                            "&order_id=" +
+                            encodeURIComponent(orderId),
+                    })
+                        .then((r) => r.json())
+                        .then((res) => {
+                            if (res.success && res.data.redirect) {
+                                window.location.href = res.data.redirect;
+                            } else {
+                                setError(
+                                    res.data
+                                        ? res.data.message
+                                        : "Payment verification failed."
+                                );
+                            }
+                        })
+                        .catch(() => {
+                            setError(
+                                isRtl
+                                    ? "\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D1\u05D0\u05D9\u05DE\u05D5\u05EA \u05D4\u05EA\u05E9\u05DC\u05D5\u05DD."
+                                    : "Error verifying payment."
+                            );
+                        });
+                }
+            });
+
+            hfInstance.Upon("pp_pageExpired", () => {
+                handleRegenerate();
+            });
+
+            hfInstance.Upon("pp_noAttemptedRemaining", () => {
+                handleRegenerate();
+            });
+        }, [handleRegenerate]);
+
+        // Handle onCheckoutSuccess for both popup and embedded modes
         useEffect(() => {
-            if (displayMode !== "popup_iframe" || !onCheckoutSuccess) return;
+            if (!onCheckoutSuccess) return;
 
             const unsubscribe = onCheckoutSuccess((data) => {
                 const details =
                     data.processingResponse?.paymentDetails || {};
 
+                // Popup mode
                 if (
                     details.payplus_slim_popup &&
                     details.payplus_slim_payment_url
                 ) {
-                    // Cart was already emptied server-side by WC during checkout.
-                    // Mark client store as stale so it re-fetches (WC documented action).
                     try {
                         dispatch(CART_STORE_KEY).setIsCartDataStale(true);
                     } catch (e) {}
@@ -129,6 +563,21 @@
                             details.payplus_slim_received_url || "",
                         orderId: details.payplus_slim_order_id || 0,
                     });
+
+                    return true;
+                }
+
+                // Embedded (hosted fields) mode
+                if (details.payplus_slim_hosted_fields && hfRef.current) {
+                    // Store order ID from WC response for confirm call
+                    pendingOrderIdRef.current = details.payplus_slim_order_id || null;
+
+                    try {
+                        dispatch(CART_STORE_KEY).setIsCartDataStale(true);
+                    } catch (e) {}
+
+                    hfRef.current.SubmitPayment();
+                    return true;
                 }
 
                 return true;
@@ -140,17 +589,12 @@
         const closePopup = useCallback(() => {
             setPopupData(null);
 
-            // Reset checkout + payment stores so "Place Order" re-enables.
-            // Uses the same internal dispatch the original PayPlus plugin uses —
-            // WC Blocks has no public action for this (only __internal prefixed).
             try {
                 dispatch(CHECKOUT_STORE_KEY).__internalSetIdle();
             } catch (e) {}
             try {
                 dispatch(PAYMENT_STORE_KEY).__internalSetPaymentIdle();
             } catch (e) {}
-
-            // Re-mark cart stale in case previous call was consumed
             try {
                 dispatch(CART_STORE_KEY).setIsCartDataStale(true);
             } catch (e) {}
@@ -159,22 +603,41 @@
             } catch (e) {}
         }, []);
 
-        return createElement(
-            element.Fragment,
-            null,
-            description ? createElement("p", null, description) : null,
-            popupData
-                ? createPortal(
-                      createElement(PopupOverlay, {
-                          paymentUrl: popupData.paymentUrl,
-                          orderReceivedUrl: popupData.orderReceivedUrl,
-                          orderId: popupData.orderId,
-                          onClose: closePopup,
-                      }),
-                      document.body
-                  )
-                : null
-        );
+        // Determine what to render based on display mode
+        const children = [];
+
+        if (displayMode === "embedded" && hostedData) {
+            children.push(
+                createElement(HostedFieldsForm, { key: "hf-" + sdkKey, onSdkReady: onSdkReady, sdkKey: sdkKey })
+            );
+            if (error) {
+                children.push(
+                    createElement("div", {
+                        key: "err",
+                        style: { color: "#dc3545", marginTop: "8px", fontSize: "14px" },
+                    }, error)
+                );
+            }
+        } else if (description) {
+            children.push(createElement("p", { key: "desc" }, description));
+        }
+
+        if (popupData) {
+            children.push(
+                createPortal(
+                    createElement(PopupOverlay, {
+                        key: "popup",
+                        paymentUrl: popupData.paymentUrl,
+                        orderReceivedUrl: popupData.orderReceivedUrl,
+                        orderId: popupData.orderId,
+                        onClose: closePopup,
+                    }),
+                    document.body
+                )
+            );
+        }
+
+        return createElement(Fragment, null, ...children);
     };
 
     const Label = () => title;

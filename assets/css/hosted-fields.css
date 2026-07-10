@@ -22,6 +22,48 @@
     width: 100%;
 }
 
+#hostedTop {
+    display: flex;
+    height: fit-content;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #E3E6E9;
+    width: 100%;
+    padding: 0 0 12px;
+    margin-bottom: 12px;
+}
+
+#hostedTop .topText {
+    color: #000;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+#hostedTop .creditCards {
+    display: flex;
+    align-items: center;
+}
+
+#hostedTop .creditCards img {
+    max-height: 20px;
+    margin-inline-start: 6px;
+}
+
+#ppLogo {
+    color: #c5cbcf;
+    text-align: center;
+    font-size: 12px;
+    width: 100%;
+    direction: ltr;
+    padding: 14px 0 2px;
+}
+
+#ppLogo .hf-image {
+    height: 15px;
+    vertical-align: middle;
+    margin-inline-start: 3px;
+}
+
 .pp_iframe_h .hf-col-4 {
     width: 100%;
 }
@@ -45,9 +87,9 @@
     width: 100%;
     padding: 0.5rem 0.75rem;
     font-size: 1rem;
-    border: 1px solid #E3E6E9;
-    border-radius: 8px;
-    height: 38px;
+    border: 1px solid #E3E6E9 !important;
+    border-radius: 8px !important;
+    height: 38px !important;
     margin: auto;
     text-align: inherit;
     background-color: #fff;
@@ -60,14 +102,17 @@
     box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.1);
 }
 
+/* Original plugin uses !important here too — the SDK sets its own inline
+   styles on elements bearing the "form-control" class it manages, which
+   would otherwise silently win over a plain (non-!important) rule. */
 .pp_iframe_h .form-control {
     max-width: 100%;
     width: 100%;
     padding: 0.5rem 0.75rem;
     font-size: 1rem;
-    border: 1px solid #E3E6E9;
-    border-radius: 8px;
-    height: 38px;
+    border: 1px solid #E3E6E9 !important;
+    border-radius: 8px !important;
+    height: 38px !important;
     margin: auto;
     text-align: inherit;
     background-color: #fff;
@@ -89,15 +134,14 @@
 
 /* Hosted field spans — before SDK replaces them */
 .pp_iframe_h .fld-frame {
-    border: 1px solid #E3E6E9;
-    height: 38px;
-    padding: 5px;
-    margin: 5px 0;
-    background-color: #fff;
+    border: none;
+    height: 34px;
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
     width: 100%;
     display: block;
     box-sizing: border-box;
-    border-radius: 8px;
 }
 
 /* SDK-injected wrapper — must match original exactly (no border, no overflow) */
@@ -107,7 +151,12 @@
     align-content: center;
 }
 
-/* Iframe rules — the iframe inherits form-control and fld-frame classes, override them */
+/* Iframe rules — the iframe inherits form-control and fld-frame classes, override them.
+   The SDK sets its own inline height on the injected iframe (needed for its
+   internal dropdown/autofill overlays), which a plain "height: 100%" cannot
+   override since it has no definite containing-block height to resolve
+   against. Force a fixed pixel height with !important instead so the visible
+   field always matches its bordered wrapper. */
 .pp_iframe_h iframe.fld-frame,
 .pp_iframe_h iframe.form-control,
 .pp_iframe_h iframe.__payplus_hosted_fields_item_fld-frame {
@@ -116,13 +165,32 @@
     margin: 0 !important;
     outline: none !important;
     box-sizing: unset !important;
-    height: 38px;
-    width: 100%;
+    height: 38px !important;
+    width: 100% !important;
+}
+
+/* The wrapper's border eats into its own box-sizing: border-box height, so
+   forcing the iframe to the SAME height as the wrapper makes it 2px taller
+   than the wrapper's actual content area — poking out over the top/bottom
+   border and making it look "cut" in the middle. Size the iframe to the
+   wrapper's content-box height instead (wrapper height minus the two 1px
+   borders). */
+.pp_iframe_h #cCard iframe {
+    height: 36px !important;
+}
+
+.pp_iframe_h .expiry-wrapper iframe,
+.pp_iframe_h .expiry-wrapper-full iframe,
+.pp_iframe_h #cvv-wrapper iframe {
+    height: 32px !important;
 }
 
 .pp_iframe_h .expiries {
     width: 90%;
     margin: 0.4em auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
 }
 
 .pp_iframe_h .h-fld-wrapper {
@@ -138,55 +206,52 @@
     color: #333;
 }
 
+/* The SDK sets its own inline styles (width/height/display) on the wrapper
+   elements it manages, which silently wins over any non-!important rule
+   here — same root cause as the iframe height issue below. !important on
+   the layout-critical properties keeps our two-column design intact. */
 .pp_iframe_h .expiry-wrapper {
-    display: flex;
+    display: flex !important;
     justify-content: space-between;
     background-color: #fff;
-    width: 50%;
-    height: 38px;
+    width: 58% !important;
+    height: 34px !important;
     align-items: center;
-    border: 1px solid #E3E6E9;
-    border-top: none;
+    border: 1px solid #E3E6E9 !important;
+    border-radius: 8px;
     padding: 0 10px;
+    box-sizing: border-box;
 }
 
 .pp_iframe_h .expiry-wrapper-full {
     background-color: #fff;
-    width: 50%;
-    height: 38px;
-    display: flex;
+    width: 58% !important;
+    height: 34px !important;
+    display: flex !important;
     align-items: center;
+    border: 1px solid #E3E6E9 !important;
+    border-radius: 8px;
+    padding: 0 10px;
+    box-sizing: border-box;
+}
+
+/* #cc (the SDK's elmSelector target) gets replaced/mutated by the SDK, so —
+   same lesson as the expiry/cvv fields — the visible border lives on #cCard,
+   a plain structural wrapper the SDK never touches, not on #cc itself. */
+.pp_iframe_h #cCard {
+    position: relative;
     border: 1px solid #E3E6E9;
-    border-top: none;
+    border-radius: 8px;
+    height: 38px;
+    background-color: #fff;
+    overflow: hidden;
+    box-sizing: border-box;
     padding: 0 10px;
 }
 
-.pp_iframe_h .expireCvvClass {
-    border-bottom-left-radius: 8px;
-    border-bottom-right-radius: 8px;
-}
-
-.pp_iframe_h .expireCvvClass.left {
-    border-bottom-left-radius: 8px;
-    border-right: none;
-}
-
-.pp_iframe_h .expireCvvClass.right {
-    border-bottom-right-radius: 8px;
-    border-left: none;
-}
-
-.pp_iframe_h #cCard {
-    position: relative;
-}
-
 .pp_iframe_h #cc.form-control.fld-frame {
-    border: 1px solid #E3E6E9;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-    height: 38px;
+    border: none !important;
+    height: 38px !important;
     margin: 0;
     padding: 0.5rem 0.75rem;
 }
@@ -201,13 +266,14 @@
 
 .pp_iframe_h #cvv-fld {
     background-color: #fff;
-    width: 50%;
-    height: 38px;
-    display: flex;
+    width: 38% !important;
+    height: 34px !important;
+    display: flex !important;
     align-items: center;
-    border: 1px solid #E3E6E9;
-    border-top: none;
+    border: 1px solid #E3E6E9 !important;
+    border-radius: 8px;
     padding: 0 10px;
+    box-sizing: border-box;
 }
 
 .pp_iframe_h #cvv-wrapper {

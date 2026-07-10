@@ -18,6 +18,9 @@ $opposite     = $locale !== 'he_IL' ? 'left' : 'right';
     <div id="payment-form">
         <div class="hf-main">
             <div class="hf-col-4">
+                <div id="hostedTop">
+                    <div class="topText"><?php esc_html_e('Credit card', 'payplus-slim'); ?></div>
+                </div>
                 <div id="card-holder-name-wrapper" class="fld-wrapper">
                     <label><?php esc_html_e('Name', 'payplus-slim'); ?></label>
                     <input type="text" id="card-holder-name" class="forms-control" value="" autocomplete="cc-name" />
@@ -84,6 +87,10 @@ $opposite     = $locale !== 'he_IL' ? 'left' : 'right';
                             <option value="<?php echo esc_attr($i); ?>"><?php echo esc_html($i); ?></option>
                         <?php endfor; ?>
                     </select>
+                </div>
+                <div id="ppLogo">
+                    <?php esc_html_e('Powered by', 'payplus-slim'); ?>
+                    <img class="hf-image" src="<?php echo esc_url(PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png'); ?>" alt="PayPlus" />
                 </div>
             </div>
             <div class="hf-col-4" style="display: none">
