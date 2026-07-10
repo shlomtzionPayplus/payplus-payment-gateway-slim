@@ -216,6 +216,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         if ($this->display_mode === 'embedded') {
+            // Blocks owns its own SDK component and settings. Loading the
+            // classic integration there creates a second hosted page and lets
+            // the two checkout implementations overwrite each other's session
+            // UID.
+            if ($this->is_blocks_checkout_page()) {
+                return;
+            }
+
+            $this->prepare_hosted_checkout_context('classic');
             $this->enqueue_hosted_scripts();
             return;
         }
@@ -251,9 +260,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     private function enqueue_hosted_scripts(): void
     {
-        $hosted_data = $this->generate_hosted_page();
+        $order       = $this->get_pending_order_for_gateway();
+        $this->debug_log('enqueue_hosted_scripts: target=' . ($order ? 'order #' . $order->get_id() : 'cart'));
+
+        $hosted_data = $this->generate_hosted_page($order);
 
         if (is_wp_error($hosted_data)) {
+            $this->debug_log('enqueue_hosted_scripts: generate_hosted_page FAILED — ' . $hosted_data->get_error_message() . '. Aborting script/style enqueue.');
             return;
         }
 
@@ -316,6 +329,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             echo '<p>' . esc_html($this->description) . '</p>';
         }
 
+        $this->debug_log('payment_fields: rendering .pp-hf-target placeholder (doing_ajax=' . (wp_doing_ajax() ? 'yes' : 'no') . ')');
+
         echo '<div class="pp-hf-target"></div>';
         echo '<div id="pp-hf-error" class="pp-hf-error" style="display:none;"></div>';
     }
@@ -327,12 +342,23 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     public function render_hosted_fields_store(): void
     {
-        if ($this->display_mode !== 'embedded' || !is_checkout() || is_order_received_page()) {
+        if (
+            $this->display_mode !== 'embedded'
+            || !is_checkout()
+            || is_order_received_page()
+            || $this->is_blocks_checkout_page()
+        ) {
             return;
         }
 
+        $this->debug_log('render_hosted_fields_store: rendering persistent fields container (once per page load)');
+
         $max_installments = $this->max_installments;
-        echo '<div id="payplus-slim-hosted-store" style="display:none !important;">';
+        // Keep the initial markup rendered but far off-screen. display:none can
+        // prevent third-party iframe SDKs from calculating/initializing fields;
+        // this stable off-screen container lets PayPlus finish mounting before
+        // JS moves the complete form into WooCommerce's replaceable payment box.
+        echo '<div id="payplus-slim-hosted-store" aria-hidden="true" style="position:absolute !important;left:-100000px !important;top:0 !important;width:480px !important;opacity:0 !important;pointer-events:none !important;">';
         include PAYPLUS_SLIM_PLUGIN_DIR . 'templates/hosted-fields.php';
         echo '</div>';
     }
@@ -349,17 +375,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($this->display_mode === 'embedded') {
             $this->debug_log('process_payment EMBEDDED: order #' . $order_id);
 
-            $page_request_uid = $order->get_meta('_payplus_slim_page_request_uid');
-
-            if (empty($page_request_uid)) {
-                $updated = $this->update_hosted_page($order);
-                $this->debug_log('process_payment: update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
-                if (!$updated) {
-                    wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-slim'), 'error');
-                    return ['result' => 'fail', 'redirect' => ''];
-                }
-            } else {
-                $this->debug_log('process_payment: order already has pruid=' . $page_request_uid);
+            // Always perform a final authoritative sync after WooCommerce has
+            // created/recalculated the order. This guarantees the page the SDK
+            // is about to charge has the exact order total and order ID even if
+            // a frontend cart-update request was delayed or missed.
+            $updated = $this->update_hosted_page($order);
+            $this->debug_log('process_payment: final update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
+            if (!$updated) {
+                wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-slim'), 'error');
+                return ['result' => 'fail', 'redirect' => ''];
             }
 
             return [
@@ -654,104 +678,193 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     // ─── Hosted Fields ──────────────────────────────────────────────────────────
 
     /**
-     * Generate a hosted payment page (with hosted_fields: true) on checkout page load.
-     * Returns the response data needed by the JS SDK, or stores it in the session.
+     * Whether the currently rendered checkout page contains Checkout Blocks.
+     */
+    public function is_blocks_checkout_page(): bool
+    {
+        $post_id = get_queried_object_id();
+        if ($post_id && function_exists('has_block') && has_block('woocommerce/checkout', $post_id)) {
+            return true;
+        }
+
+        $utils = '\Automattic\WooCommerce\Blocks\Utils\CartCheckoutUtils';
+        return $post_id === wc_get_page_id('checkout')
+            && class_exists($utils)
+            && $utils::is_checkout_block_default();
+    }
+
+    /**
+     * Start a classic/Blocks hosted-fields page context.
+     *
+     * A context change intentionally clears only the browser-session hosted
+     * page. The next checkout creates one page owned by that checkout type;
+     * existing order metadata is left intact for audit/recovery.
+     */
+    public function prepare_hosted_checkout_context(string $context): void
+    {
+        $session = WC()->session;
+        if (!$session) {
+            return;
+        }
+
+        $previous = (string) $session->get('payplus_slim_checkout_context');
+        if ($previous !== $context) {
+            $from = $previous ?: 'unset';
+            $this->debug_log("checkout context changed {$from} -> {$context}; clearing session hosted page");
+            $session->set('payplus_slim_hosted_full', null);
+            $session->set('payplus_slim_hosted_target', null);
+            $session->set('payplus_slim_page_request_uid', null);
+        }
+
+        $session->set('payplus_slim_checkout_context', $context);
+    }
+
+    public function get_hosted_checkout_context(): string
+    {
+        return WC()->session ? (string) WC()->session->get('payplus_slim_checkout_context') : '';
+    }
+
+    /**
+     * Generate a hosted payment page (with hosted_fields: true).
+     *
+     * If $order is given (an existing order awaiting payment — e.g. the classic
+     * "pay for order" page, or a Blocks checkout resuming a previously created
+     * order), the page is built from THAT order's real data (amount, items,
+     * more_info = order ID) and attached directly to it. This keeps the page
+     * shown to the shopper always in sync with the order actually being paid,
+     * regardless of which checkout (classic or Blocks) they view it from or
+     * switch between.
+     *
+     * Otherwise (no order yet — first visit to a normal checkout page), the
+     * page is built from the current cart and cached in the session, to be
+     * attached to whichever order gets created once the shopper submits.
      *
      * @return array|WP_Error
      */
-    public function generate_hosted_page()
+    public function generate_hosted_page(?WC_Order $order = null)
     {
-        if (!WC()->cart || WC()->cart->is_empty()) {
-            return new WP_Error('empty_cart', __('Cart is empty.', 'payplus-slim'));
-        }
-
-        // Only generate once per PHP request (prevent duplicates from multiple callers in same request)
+        // Only generate once per PHP request per target (prevents duplicate API
+        // calls from multiple callers — e.g. classic enqueue + payment_fields —
+        // within the same request).
         static $cached_result = null;
-        if ($cached_result !== null) {
+        static $cached_key = null;
+        $key = $order ? 'order_' . $order->get_id() : 'cart';
+        if ($cached_result !== null && $cached_key === $key) {
             return $cached_result;
         }
 
+        // Reuse the one page already created for this checkout/target. This is
+        // essential because Blocks can request payment-method settings through
+        // more than one HTTP request; generating again would overwrite the
+        // session UID while the browser SDK still owns the first one.
         $session = WC()->session;
-
-        $cart = WC()->cart;
-        $cart->calculate_totals();
-        
-
-        $lang = explode('_', get_locale());
-        $nonce = wp_create_nonce('payplus_slim_return');
-
-        $success_url = add_query_arg([
-            'wc-api'   => 'payplus_slim_gateway',
-            '_wpnonce' => $nonce,
-        ], home_url('/'));
-
-        $callback_url = add_query_arg('wc-api', 'payplus_slim_callback', home_url('/'));
-
-        $checkout = WC()->checkout();
-        $billing_first_name = $checkout->get_value('billing_first_name') ?: 'Guest';
-        $billing_last_name  = $checkout->get_value('billing_last_name') ?: '';
-        $billing_email      = $checkout->get_value('billing_email') ?: '';
-        $billing_phone      = $checkout->get_value('billing_phone') ?: '';
-
-        $items = [];
-        $items_total = 0.0;
-
-        foreach ($cart->get_cart() as $cart_item) {
-            $product  = $cart_item['data'];
-            $price    = round((float) wc_get_price_including_tax($product), 2);
-            $quantity = $cart_item['quantity'];
-            $items_total += $price * $quantity;
-            $items[] = [
-                'name'     => $product->get_name(),
-                'quantity' => $quantity,
-                'price'    => $price,
-            ];
+        if ($session) {
+            $stored_data   = $session->get('payplus_slim_hosted_full');
+            $stored_target = (string) $session->get('payplus_slim_hosted_target');
+            if (
+                $stored_target === $key
+                && is_array($stored_data)
+                && !empty($stored_data['hosted_fields_uuid'])
+                && !empty($stored_data['page_request_uid'])
+            ) {
+                $this->debug_log('generate_hosted_page REUSE: pruid=' . $stored_data['page_request_uid'] . ' target=' . $key);
+                $cached_result = $stored_data;
+                $cached_key    = $key;
+                return $stored_data;
+            }
         }
 
-        $shipping = round((float) $cart->get_shipping_total() + (float) $cart->get_shipping_tax(), 2);
-        if ($shipping > 0) {
-            $items_total += $shipping;
-            $items[] = [
-                'name'     => __('Shipping', 'payplus-slim'),
-                'quantity' => 1,
-                'price'    => $shipping,
+        if ($order) {
+            $payload = $this->build_payload($order);
+            $payload['hosted_fields'] = true;
+            $payload['create_token']  = true;
+            unset($payload['hide_other_charge_methods'], $payload['charge_default']);
+            $payload['refURL_cancel'] = wc_get_checkout_url();
+            $payload['refURL_origin'] = site_url();
+        } else {
+            if (!WC()->cart || WC()->cart->is_empty()) {
+                return new WP_Error('empty_cart', __('Cart is empty.', 'payplus-slim'));
+            }
+
+            $cart = WC()->cart;
+            $cart->calculate_totals();
+
+            $lang = explode('_', get_locale());
+            $nonce = wp_create_nonce('payplus_slim_return');
+
+            $success_url = add_query_arg([
+                'wc-api'   => 'payplus_slim_gateway',
+                '_wpnonce' => $nonce,
+            ], home_url('/'));
+
+            $callback_url = add_query_arg('wc-api', 'payplus_slim_callback', home_url('/'));
+
+            $checkout = WC()->checkout();
+            $billing_first_name = $checkout->get_value('billing_first_name') ?: 'Guest';
+            $billing_last_name  = $checkout->get_value('billing_last_name') ?: '';
+            $billing_email      = $checkout->get_value('billing_email') ?: '';
+            $billing_phone      = $checkout->get_value('billing_phone') ?: '';
+
+            $items = [];
+            $items_total = 0.0;
+
+            foreach ($cart->get_cart() as $cart_item) {
+                $product  = $cart_item['data'];
+                $price    = round((float) wc_get_price_including_tax($product), 2);
+                $quantity = $cart_item['quantity'];
+                $items_total += $price * $quantity;
+                $items[] = [
+                    'name'     => $product->get_name(),
+                    'quantity' => $quantity,
+                    'price'    => $price,
+                ];
+            }
+
+            $shipping = round((float) $cart->get_shipping_total() + (float) $cart->get_shipping_tax(), 2);
+            if ($shipping > 0) {
+                $items_total += $shipping;
+                $items[] = [
+                    'name'     => __('Shipping', 'payplus-slim'),
+                    'quantity' => 1,
+                    'price'    => $shipping,
+                ];
+            }
+
+            if ($cart->get_discount_total() > 0) {
+                $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
+                $items_total -= $discount;
+                $items[] = [
+                    'name'           => __('Discount', 'payplus-slim'),
+                    'quantity'       => 1,
+                    'price'          => $discount,
+                    'discount_type'  => 'amount',
+                    'discount_value' => $discount,
+                ];
+            }
+
+            $amount = round($items_total, 2);
+
+            $payload = [
+                'payment_page_uid' => $this->payment_page_uid,
+                'charge_method'    => $this->charge_method,
+                'currency_code'    => get_woocommerce_currency(),
+                'refURL_success'   => $success_url,
+                'refURL_failure'   => wc_get_checkout_url(),
+                'refURL_callback'  => $callback_url,
+                'refURL_cancel'    => wc_get_checkout_url(),
+                'refURL_origin'    => site_url(),
+                'hosted_fields'    => true,
+                'create_token'     => true,
+                'amount'           => $amount,
+                'more_info'        => 'cart_' . substr(md5(wp_json_encode($cart->get_cart_contents())), 0, 8),
+                'customer'         => [
+                    'customer_name' => trim($billing_first_name . ' ' . $billing_last_name),
+                    'email'         => $billing_email,
+                    'phone'         => $billing_phone,
+                ],
+                'items'            => $items,
             ];
         }
-
-        if ($cart->get_discount_total() > 0) {
-            $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
-            $items_total -= $discount;
-            $items[] = [
-                'name'           => __('Discount', 'payplus-slim'),
-                'quantity'       => 1,
-                'price'          => $discount,
-                'discount_type'  => 'amount',
-                'discount_value' => $discount,
-            ];
-        }
-
-        $amount = round($items_total, 2);
-
-        $payload = [
-            'payment_page_uid' => $this->payment_page_uid,
-            'charge_method'    => $this->charge_method,
-            'currency_code'    => get_woocommerce_currency(),
-            'refURL_success'   => $success_url,
-            'refURL_failure'   => wc_get_checkout_url(),
-            'refURL_callback'  => $callback_url,
-            'refURL_cancel'    => wc_get_checkout_url(),
-            'refURL_origin'    => site_url(),
-            'hosted_fields'    => true,
-            'create_token'     => true,
-            'amount'           => $amount,
-            'more_info'        => 'cart_' . substr(md5(wp_json_encode($cart->get_cart_contents())), 0, 8),
-            'customer'         => [
-                'customer_name' => trim($billing_first_name . ' ' . $billing_last_name),
-                'email'         => $billing_email,
-                'phone'         => $billing_phone,
-            ],
-            'items'            => $items,
-        ];
 
         $response = $this->api_request('PaymentPages/generateLink', $payload);
 
@@ -761,7 +874,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $raw_body = wp_remote_retrieve_body($response);
-        $http_code = wp_remote_retrieve_response_code($response);
 
         $body = json_decode($raw_body, true);
 
@@ -780,15 +892,68 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 : 'https://restapi.payplus.co.il',
         ];
 
-        $this->debug_log('generate_hosted_page OK: pruid=' . $hosted_data['page_request_uid']);
+        $this->debug_log(
+            'generate_hosted_page OK: pruid=' . $hosted_data['page_request_uid']
+            . ($order ? ' for order #' . $order->get_id() : ' (cart, no order yet)')
+        );
+
+        if ($order) {
+            $order->update_meta_data('_payplus_slim_page_request_uid', $hosted_data['page_request_uid']);
+            $order->save();
+        }
 
         if ($session) {
             $session->set('payplus_slim_page_request_uid', $hosted_data['page_request_uid']);
             $session->set('payplus_slim_hosted_full', $hosted_data);
+            $session->set('payplus_slim_hosted_target', $key);
         }
 
         $cached_result = $hosted_data;
+        $cached_key = $key;
         return $hosted_data;
+    }
+
+    /**
+     * Find an existing, unpaid order that this gateway should resume showing
+     * hosted fields for — instead of generating a fresh page tied to the
+     * current cart. Covers:
+     * - The classic "pay for order" page (/checkout/order-pay/{id}/).
+     * - Any checkout (classic or Blocks) being revisited while an order from
+     *   an earlier, incomplete attempt is still awaiting payment in session.
+     *
+     * Without this, switching between classic and Blocks checkout mid-attempt
+     * (or simply reloading) would generate an unrelated, cart-based hosted
+     * page each time — leaving the actual pending order's fields/hosted page
+     * out of sync (wrong amount, more_info, or missing entirely).
+     */
+    public function get_pending_order_for_gateway(): ?WC_Order
+    {
+        global $wp;
+
+        if (function_exists('is_checkout_pay_page') && is_checkout_pay_page() && !empty($wp->query_vars['order-pay'])) {
+            $order = wc_get_order(absint($wp->query_vars['order-pay']));
+            if ($order && $this->order_belongs_to_gateway($order)) {
+                return $order;
+            }
+        }
+
+        $session    = WC()->session;
+        $pending_id = $session ? absint($session->get('order_awaiting_payment')) : 0;
+
+        if ($pending_id) {
+            $order = wc_get_order($pending_id);
+            if ($order && $this->order_belongs_to_gateway($order)) {
+                return $order;
+            }
+        }
+
+        return null;
+    }
+
+    private function order_belongs_to_gateway(WC_Order $order): bool
+    {
+        return $order->get_payment_method() === $this->id
+            && !in_array($order->get_status(), ['processing', 'completed', 'cancelled', 'refunded', 'trash'], true);
     }
 
     /**
@@ -798,8 +963,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $session = WC()->session;
         $page_request_uid = $session ? $session->get('payplus_slim_page_request_uid') : '';
+        if (empty($page_request_uid)) {
+            $page_request_uid = $order->get_meta('_payplus_slim_page_request_uid');
+        }
 
-        $this->debug_log('update_hosted_page: order #' . $order->get_id() . ' | session pruid=' . ($page_request_uid ?: 'EMPTY'));
+        $this->debug_log('update_hosted_page: order #' . $order->get_id() . ' | active pruid=' . ($page_request_uid ?: 'EMPTY'));
 
         if (empty($page_request_uid)) {
             $this->debug_log('update_hosted_page: NO pruid in session!');
@@ -828,6 +996,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $order->update_meta_data('_payplus_slim_page_request_uid', $page_request_uid);
         $order->save();
 
+        if ($session) {
+            // The same browser-mounted page is now order-owned. Updating the
+            // cache target prevents a later Blocks settings request/reload from
+            // generating a replacement page between order creation and charge.
+            $session->set('payplus_slim_page_request_uid', $page_request_uid);
+            $session->set('payplus_slim_hosted_target', 'order_' . $order->get_id());
+        }
+
         return true;
     }
 
@@ -840,7 +1016,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $raw_order_id = isset($_POST['order_id']) ? sanitize_text_field($_POST['order_id']) : '';
         $order_id = absint($raw_order_id);
-        $this->debug_log('confirm_hosted_payment: raw_order_id="' . $raw_order_id . '" parsed=' . $order_id);
+        $page_request_uid = isset($_POST['page_request_uid'])
+            ? sanitize_text_field(wp_unslash($_POST['page_request_uid']))
+            : '';
+        $transaction_uid = isset($_POST['transaction_uid'])
+            ? sanitize_text_field(wp_unslash($_POST['transaction_uid']))
+            : '';
+        $this->debug_log(
+            'confirm_hosted_payment: raw_order_id="' . $raw_order_id . '" parsed=' . $order_id
+            . ' charged_pruid=' . ($page_request_uid ?: 'EMPTY')
+        );
 
         if (!$order_id) {
             $this->debug_log('confirm_hosted_payment: MISSING order ID!');
@@ -859,10 +1044,23 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
+        // The SDK response is the authoritative identity of the page that was
+        // actually charged. Persist it before IPN verification; relying on a
+        // session/meta UID can verify a different page after concurrent
+        // checkout settings requests or a checkout-type switch.
+        if ($page_request_uid) {
+            $order->update_meta_data('_payplus_slim_page_request_uid', $page_request_uid);
+        }
+        if ($transaction_uid) {
+            $order->update_meta_data('_payplus_slim_transaction_uid', $transaction_uid);
+            $order->set_transaction_id($transaction_uid);
+        }
+        $order->save();
+
         $this->run_ipn_verification($order);
-        $this->finalize_session();
 
         if ($this->order_is_finalized($order)) {
+            $this->finalize_session();
             wp_send_json_success([
                 'redirect' => $order->get_checkout_order_received_url(),
             ]);
@@ -874,23 +1072,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Hook into woocommerce_checkout_order_processed to update hosted page with real order.
-     */
-    public function on_checkout_order_processed(int $order_id, array $posted_data, WC_Order $order): void
-    {
-        if ($this->display_mode !== 'embedded') {
-            return;
-        }
-
-        $chosen = $posted_data['payment_method'] ?? '';
-        if ($chosen !== $this->id) {
-            return;
-        }
-
-        $this->update_hosted_page($order);
-    }
-
-    /**
      * AJAX: Update the hosted payment page with current cart data.
      * Called when cart changes (items added/removed, shipping, coupons)
      * so the server-side page amount stays in sync. Iframes stay mounted.
@@ -899,8 +1080,36 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         check_ajax_referer('payplus_slim_hosted_confirm', 'nonce');
 
+        // Blocks creates the order through Store API before its
+        // onCheckoutSuccess observer submits the already-mounted PayPlus
+        // fields. Bind that active page to the real order first so PayPlus
+        // receives more_info=<order ID> as well as the authoritative total.
+        $order_id = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
+        if ($order_id) {
+            $order = wc_get_order($order_id);
+            if (!$order || !$this->order_belongs_to_gateway($order)) {
+                wp_send_json_error(['message' => 'Invalid PayPlus order'], 400);
+            }
+
+            $this->debug_log('ajax_update_hosted_amount: binding active page to order #' . $order_id);
+            if (!$this->update_hosted_page($order)) {
+                wp_send_json_error(['message' => 'Could not bind hosted page to order'], 500);
+            }
+
+            wp_send_json_success([
+                'amount'   => (float) $order->get_total(),
+                'order_id' => $order_id,
+            ]);
+        }
+
+        // The session page is the page currently mounted in the browser. Only
+        // fall back to order meta for an explicit resumed/pay-for-order flow.
         $session = WC()->session;
         $page_request_uid = $session ? $session->get('payplus_slim_page_request_uid') : '';
+        $pending_order = $this->get_pending_order_for_gateway();
+        if (empty($page_request_uid) && $pending_order) {
+            $page_request_uid = $pending_order->get_meta('_payplus_slim_page_request_uid');
+        }
 
         if (empty($page_request_uid)) {
             wp_send_json_error(['message' => 'No active hosted page'], 400);
@@ -954,11 +1163,36 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $this->debug_log('ajax_update_hosted_amount: pruid=' . $page_request_uid . ' | new amount=' . $amount);
 
+        $checkout = WC()->checkout();
+        $nonce = wp_create_nonce('payplus_slim_return');
         $payload = [
-            'amount'           => $amount,
+            'payment_page_uid' => $this->payment_page_uid,
+            'charge_method'    => $this->charge_method,
             'currency_code'    => get_woocommerce_currency(),
+            'refURL_success'   => add_query_arg([
+                'wc-api'   => 'payplus_slim_gateway',
+                '_wpnonce' => $nonce,
+            ], home_url('/')),
+            'refURL_failure'   => wc_get_checkout_url(),
+            'refURL_callback'  => add_query_arg('wc-api', 'payplus_slim_callback', home_url('/')),
+            'refURL_cancel'    => wc_get_checkout_url(),
+            'refURL_origin'    => site_url(),
+            'amount'           => $amount,
+            'more_info'        => $pending_order
+                ? (string) $pending_order->get_id()
+                : 'cart_' . substr(md5(wp_json_encode($cart->get_cart_contents())), 0, 8),
+            'customer'         => [
+                'customer_name' => trim(
+                    (string) $checkout->get_value('billing_first_name')
+                    . ' '
+                    . (string) $checkout->get_value('billing_last_name')
+                ) ?: 'Guest',
+                'email' => (string) $checkout->get_value('billing_email'),
+                'phone' => (string) $checkout->get_value('billing_phone'),
+            ],
             'items'            => $items,
             'hosted_fields'    => true,
+            'create_token'     => true,
         ];
 
         $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload);
@@ -996,10 +1230,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $session->set('payplus_slim_hosted_data', null);
             $session->set('payplus_slim_hosted_ts', null);
             $session->set('payplus_slim_hosted_full', null);
+            $session->set('payplus_slim_hosted_target', null);
             $session->set('payplus_slim_page_request_uid', null);
         }
 
-        $hosted_data = $this->generate_hosted_page();
+        $order       = $this->get_pending_order_for_gateway();
+        $hosted_data = $this->generate_hosted_page($order);
 
         if (is_wp_error($hosted_data)) {
             wp_send_json_error(['message' => $hosted_data->get_error_message()], 500);
@@ -1261,6 +1497,25 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             && $body->results->status === 'success'
             && $body->data->status_code === '000'
         ) {
+            $paid_amount  = isset($body->data->amount) ? (float) $body->data->amount : -1.0;
+            $order_amount = (float) $order->get_total();
+            if ($paid_amount < 0 || abs($paid_amount - $order_amount) > 0.01) {
+                $this->log(
+                    "IPN amount mismatch for order #{$order_id}: paid={$paid_amount}, expected={$order_amount}",
+                    'error'
+                );
+                $order->add_order_note(
+                    sprintf(
+                        /* translators: 1: paid amount, 2: expected order amount */
+                        __('PayPlus payment amount mismatch. Paid: %1$s; expected: %2$s. Manual review required.', 'payplus-slim'),
+                        $paid_amount,
+                        $order_amount
+                    )
+                );
+                $order->save();
+                return;
+            }
+
             $this->log("IPN verified for order #{$order_id}");
             $this->save_ipn_meta($order, $body->data);
             $this->complete_order($order, $body->data);
@@ -1330,6 +1585,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if (WC()->session) {
             WC()->session->__unset('order_awaiting_payment');
             WC()->session->set('payplus_slim_hosted_full', null);
+            WC()->session->set('payplus_slim_hosted_target', null);
             WC()->session->set('payplus_slim_page_request_uid', null);
         }
     }

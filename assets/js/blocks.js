@@ -108,12 +108,29 @@
 
     // ─── Shared utility functions ───────────────────────────────────────────────
 
-    function updateHostedAmount() {
-        return fetch(ajaxUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: "action=payplus_slim_update_hosted&nonce=" + encodeURIComponent(confirmNonce),
-        }).then((r) => r.json()).catch(() => {});
+    let hostedAmountUpdateQueue = Promise.resolve();
+
+    function updateHostedAmount(orderId) {
+        let body = "action=payplus_slim_update_hosted&nonce=" + encodeURIComponent(confirmNonce);
+        if (orderId) {
+            body += "&order_id=" + encodeURIComponent(orderId);
+        }
+
+        // Serialize updates so the final order-binding request can never be
+        // overtaken by an older cart update still in flight.
+        hostedAmountUpdateQueue = hostedAmountUpdateQueue
+            .catch(() => null)
+            .then(() =>
+                fetch(ajaxUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body,
+                })
+                    .then((r) => r.json())
+                    .catch(() => null)
+            );
+
+        return hostedAmountUpdateQueue;
     }
 
     function regenerateHostedPage() {
@@ -226,6 +243,7 @@
                     const cartTotals = select(CART_STORE_KEY).getCartTotals();
                     const currentTotal = cartTotals ? cartTotals.total_price : null;
                     if (lastCartTotal.current !== null && lastCartTotal.current !== currentTotal) {
+                        console.log("[PayPlus Hosted Blocks] Cart total changed to:", currentTotal);
                         updateHostedAmount();
                     }
                     lastCartTotal.current = currentTotal;
@@ -504,7 +522,11 @@
                             "action=payplus_slim_confirm_hosted&nonce=" +
                             encodeURIComponent(confirmNonce) +
                             "&order_id=" +
-                            encodeURIComponent(orderId),
+                            encodeURIComponent(orderId) +
+                            "&page_request_uid=" +
+                            encodeURIComponent(detail.data.page_request_uid || hostedData.page_request_uid || "") +
+                            "&transaction_uid=" +
+                            encodeURIComponent(detail.data.transaction_uid || ""),
                     })
                         .then((r) => r.json())
                         .then((res) => {
@@ -541,7 +563,7 @@
         useEffect(() => {
             if (!onCheckoutSuccess) return;
 
-            const unsubscribe = onCheckoutSuccess((data) => {
+            const unsubscribe = onCheckoutSuccess(async (data) => {
                 const details =
                     data.processingResponse?.paymentDetails || {};
 
@@ -575,6 +597,20 @@
                     try {
                         dispatch(CART_STORE_KEY).setIsCartDataStale(true);
                     } catch (e) {}
+
+                    // Store API has now created the order. Update the exact
+                    // hosted page mounted in this browser with the full order
+                    // payload (including more_info=<order ID>) and do not
+                    // charge until PayPlus confirms that update.
+                    const bound = await updateHostedAmount(pendingOrderIdRef.current);
+                    if (!bound || !bound.success) {
+                        setError(
+                            bound && bound.data && bound.data.message
+                                ? bound.data.message
+                                : "Could not prepare payment. Please try again."
+                        );
+                        return true;
+                    }
 
                     hfRef.current.SubmitPayment();
                     return true;

@@ -36,27 +36,39 @@
     var hf = null;
     var mountInProgress = null;
     var sdkInitialized = false;
-    var firstMount = true;
-    var lastKnownTotal = null;
-    // True while the SDK is actively creating/loading field iframes for the
-    // first time. Relocating the container mid-load can interrupt in-flight
-    // iframe requests (the browser aborts + retries them once reattached),
-    // which is harmless but noisy in the console/network tab — so we simply
-    // defer any pending relocation until that initial load settles.
+    var sdkReady = false;
+    var amountUpdateRunning = false;
+    var amountUpdatePending = false;
+    // The SDK is initialized inside the permanent store, never in WC's
+    // replaceable payment box. Once initialization settles, the complete DOM
+    // can safely move between the store and checkout target.
     var mounting = false;
-    var moveToStorePending = false;
+    var checkoutUpdating = false;
+
+    function log() {
+        // eslint-disable-next-line no-console
+        if (window.console && console.log) {
+            var args = ['[PayPlus Hosted]'].concat(Array.prototype.slice.call(arguments));
+            console.log.apply(console, args);
+        }
+    }
 
     // ─── DOM relocation (see file header) ──────────────────────────────────────
 
+    // Once mounted, move the complete iframe tree out synchronously before WC
+    // replaces the payment box. During first initialization it is already in
+    // this permanent store, so checkout updates cannot destroy or re-parent it.
     function moveToStore() {
-        if (mounting) {
-            moveToStorePending = true;
+        var $iframeHost = $('.pp_iframe_h');
+        var $store = $('#payplus-slim-hosted-store');
+
+        if (!$iframeHost.length || !$store.length) {
+            log('moveToStore: nothing to move (iframeHost=' + $iframeHost.length + ', store=' + $store.length + ')');
             return;
         }
 
-        var $iframeHost = $('.pp_iframe_h');
-        var $store = $('#payplus-slim-hosted-store');
-        if ($iframeHost.length && $store.length && $iframeHost.closest('#payplus-slim-hosted-store').length === 0) {
+        if ($iframeHost.closest('#payplus-slim-hosted-store').length === 0) {
+            log('moveToStore: relocating completed fields container back to safe store');
             $store.append($iframeHost);
         }
     }
@@ -67,11 +79,16 @@
         var $target = $('.pp-hf-target');
 
         if (!$target.length) {
+            log('moveToTarget: no .pp-hf-target on page');
             return false;
         }
 
         if ($iframeHost.length) {
             $target.append($iframeHost);
+        } else if (!$target.find('.pp_iframe_h').length) {
+            // Not in the store AND not already in the target — it was lost
+            // (e.g. an earlier WC DOM replace happened before we could react).
+            log('moveToTarget: fields container missing from both store and target!');
         }
 
         return $target.find('.pp_iframe_h').length > 0;
@@ -81,48 +98,45 @@
         return !!(document.querySelector('#cc') && document.querySelector('#cvv'));
     }
 
-    function getCurrentTotalText() {
-        var $amount = $('.order-total .woocommerce-Price-amount bdi').first();
-        if (!$amount.length) {
-            $amount = $('.order-total .woocommerce-Price-amount').first();
-        }
-        return $amount.length ? $.trim($amount.text()) : null;
-    }
-
-    function maybeUpdateAmount() {
-        var currentTotal = getCurrentTotalText();
-
-        if (lastKnownTotal !== null && currentTotal !== null && lastKnownTotal !== currentTotal) {
-            // eslint-disable-next-line no-console
-            console.log('[PayPlus Hosted] Cart total changed: ' + lastKnownTotal + ' -> ' + currentTotal + '. Syncing hosted page amount.');
-            updateHostedAmount();
-        }
-
-        lastKnownTotal = currentTotal;
-    }
-
     // ─── Mount / init (runs at most once) ──────────────────────────────────────
 
-    function setupAndMount() {
-        if (!moveToTarget() || !isReady()) {
+    function setupAndMount(syncAmount) {
+        log('setupAndMount: updated_checkout fired (sdkInitialized=' + sdkInitialized + ', sdkReady=' + sdkReady + ')');
+
+        if (sdkInitialized && !sdkReady) {
+            log('setupAndMount: SDK still initializing safely in persistent store');
             return;
         }
 
         if (sdkInitialized) {
-            // Fields already mounted and alive — just keep the server-side
-            // amount in sync with whatever WC just recalculated.
-            if (!firstMount) {
-                maybeUpdateAmount();
-            } else {
-                lastKnownTotal = getCurrentTotalText();
+            var moved = moveToTarget();
+            if (!moved || !fieldsAreWorking()) {
+                log('setupAndMount: mounted fields unavailable (moveToTarget=' + moved + ')');
+                return;
             }
-            firstMount = false;
+
+            // Every completed WooCommerce checkout refresh is authoritative.
+            // Sync even when the formatted total text looks unchanged: taxes,
+            // shipping/items, or discounts may have changed independently.
+            if (syncAmount) {
+                log('setupAndMount: checkout refreshed; syncing active hosted page');
+                updateHostedAmount();
+            }
             return;
         }
 
-        firstMount = false;
+        // Initialize against the markup while it remains inside the permanent,
+        // off-screen store. Do not put it into WC's replaceable target until
+        // PayPlus has finished creating all iframe fields.
+        var $storeHost = $('#payplus-slim-hosted-store').find('.pp_iframe_h');
+        var ready = $storeHost.length > 0 && isReady();
+        if (!ready) {
+            log('setupAndMount: persistent store markup is not ready');
+            return;
+        }
+
+        log('setupAndMount: first mount — initializing SDK in persistent store');
         sdkInitialized = true;
-        lastKnownTotal = getCurrentTotalText();
 
         hf = new PayPlusHostedFieldsDom();
 
@@ -194,15 +208,15 @@
         attempt = attempt || 1;
 
         if (!data || !data.hosted_fields_uuid) {
+            log('createPaymentPage: missing hosted_fields_uuid, cannot mount');
             showFieldError(isRtl ? 'שגיאה בטעינת שדות התשלום. רעננ/י את הדף.' : 'Failed to load payment fields. Please refresh.');
             return;
         }
 
+        log('createPaymentPage: attempt ' + attempt + ' — hosted_fields_uuid=' + data.hosted_fields_uuid + ' pruid=' + data.page_request_uid);
+
         try {
             mounting = true;
-            // Safety net: never block relocation forever if InitPaymentPage
-            // doesn't settle for some reason.
-            setTimeout(settleMounting, 8000);
 
             await hf.CreatePaymentPage({
                 hosted_fields_uuid: data.hosted_fields_uuid,
@@ -211,10 +225,18 @@
             });
 
             await hf.InitPaymentPage;
-            $('#payment-form').css('display', 'flex');
-            settleMounting();
+            mounting = false;
+            sdkReady = true;
+            if (checkoutUpdating) {
+                log('createPaymentPage: SDK ready; waiting for current checkout refresh to finish');
+            } else {
+                moveToTarget();
+                $('#payment-form').css('display', 'flex');
+            }
+            log('createPaymentPage: mounted OK (attempt ' + attempt + ')');
         } catch (err) {
-            settleMounting();
+            mounting = false;
+            log('createPaymentPage: attempt ' + attempt + ' failed', err);
 
             if (attempt < 2) {
                 await wait(1500);
@@ -226,22 +248,28 @@
             // truly never came up.
             await wait(2000);
             if (!fieldsAreWorking()) {
+                log('createPaymentPage: fields still not working after retries — showing error');
                 showFieldError(isRtl ? 'שגיאה באתחול שדות התשלום.' : 'Error initializing payment fields.');
+            } else {
+                sdkReady = true;
+                if (!checkoutUpdating) {
+                    moveToTarget();
+                    $('#payment-form').css('display', 'flex');
+                }
+                log('createPaymentPage: fields recovered after retry delay');
             }
-        }
-    }
-
-    function settleMounting() {
-        mounting = false;
-        if (moveToStorePending) {
-            moveToStorePending = false;
-            moveToStore();
         }
     }
 
     // ─── Server sync helpers ────────────────────────────────────────────────────
 
     function updateHostedAmount() {
+        if (amountUpdateRunning) {
+            amountUpdatePending = true;
+            return;
+        }
+
+        amountUpdateRunning = true;
         return $.ajax({
             type: 'POST',
             url: config.ajaxUrl,
@@ -256,7 +284,13 @@
                 console.log('[PayPlus Hosted] Hosted page amount updated to: ' + res.data.amount);
             }
         }).fail(function () {
-            // Silent failure — will be caught at charge time if truly out of sync
+            log('updateHostedAmount: request failed; final order sync will retry');
+        }).always(function () {
+            amountUpdateRunning = false;
+            if (amountUpdatePending) {
+                amountUpdatePending = false;
+                updateHostedAmount();
+            }
         });
     }
 
@@ -281,6 +315,7 @@
 
         hf.Upon('pp_responseFromServer', function (e) {
             var detail = e.detail;
+            log('pp_responseFromServer', detail);
 
             if (detail.errors) {
                 var errMsg = detail.errors[0].message || detail.results.description || 'Payment error';
@@ -310,7 +345,9 @@
                     data: {
                         action: 'payplus_slim_confirm_hosted',
                         nonce: config.confirmNonce,
-                        order_id: orderId
+                        order_id: orderId,
+                        page_request_uid: detail.data.page_request_uid || hostedData.page_request_uid || '',
+                        transaction_uid: detail.data.transaction_uid || ''
                     },
                     success: function (res) {
                         if (res.success && res.data.redirect) {
@@ -338,6 +375,7 @@
     }
 
     function handleRegenerate() {
+        log('handleRegenerate: requesting a fresh hosted page');
         showFieldError(isRtl ? 'מאתחל שדות תשלום מחדש...' : 'Reinitializing payment fields...');
         resetButton();
         paymentSubmitted = false;
@@ -345,6 +383,8 @@
         regenerateHostedPage().then(function (res) {
             if (res.success && res.data) {
                 hostedData = res.data;
+                sdkReady = false;
+                moveToStore();
 
                 // Deliberately force fresh iframes for the new page/UUIDs —
                 // this only happens on explicit error recovery, not on every
@@ -434,20 +474,27 @@
 
     // Fires BEFORE WC's AJAX replaces the payment box HTML — pull the
     // persistent fields container back to its safe home first.
-    $(document.body).on('update_checkout', moveToStore);
+    $(document.body).on('update_checkout', function () {
+        checkoutUpdating = true;
+        log('update_checkout fired');
+        moveToStore();
+    });
 
     // Fires AFTER WC finishes rebuilding the payment box (including first
     // load) — relocate the fields back into place and mount the SDK if this
     // is the first time.
     $(document.body).on('updated_checkout', function () {
-        setupAndMount();
+        checkoutUpdating = false;
+        setupAndMount(true);
     });
 
     // Also (re)mount when the user switches to this payment method, in case
     // no checkout update accompanied the switch.
     $(document.body).on('payment_method_selected', function () {
-        if ($('input[name="payment_method"]:checked').val() === 'payplus-slim') {
-            setupAndMount();
+        var selected = $('input[name="payment_method"]:checked').val();
+        log('payment_method_selected: ' + selected);
+        if (selected === 'payplus-slim') {
+            setupAndMount(false);
         }
     });
 
@@ -470,10 +517,13 @@
             return true;
         }
 
+        log('checkout_place_order_success: order #' + result.payplus_slim_order_id + ' (hf=' + !!hf + ', sdkInitialized=' + sdkInitialized + ')');
+
         result.redirect = '#payplus-hosted-processing';
         $('form.checkout').removeClass('processing').unblock();
 
         if (!hf) {
+            log('checkout_place_order_success: SDK never initialized — fields container was likely lost');
             showFieldError(isRtl ? 'שדות התשלום לא אותחלו. רעננ/י את הדף.' : 'Payment fields not initialized. Please refresh the page.');
             return true;
         }
@@ -482,6 +532,7 @@
         pendingOrderId = result.payplus_slim_order_id || null;
 
         var submit = function () {
+            log('checkout_place_order_success: submitting payment for order #' + pendingOrderId);
             paymentSubmitted = true;
             hf.SubmitPayment();
         };

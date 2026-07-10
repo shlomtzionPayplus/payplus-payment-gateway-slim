@@ -98,20 +98,34 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
         if ($display_mode === 'embedded') {
             $hosted_data = null;
 
-            // Try session first (populated by enqueue_hosted_scripts in the same page render)
-            $session = WC()->session;
-            if ($session) {
-                $cached = $session->get('payplus_slim_hosted_full');
-                if (is_array($cached) && !empty($cached['page_request_uid']) && !empty($cached['hosted_fields_uuid'])) {
-                    $hosted_data = $cached;
+            // Always generate against the correct target for THIS request — either
+            // an existing order awaiting payment (resuming a previous attempt, e.g.
+            // after switching between classic and Blocks checkout) or a fresh
+            // cart-based page. Blindly reusing whatever the session last cached
+            // (which may have been written by a different checkout entirely) is
+            // what caused fields/amount to go out of sync when switching checkouts.
+            $gateway = $this->get_gateway_instance();
+            if ($gateway) {
+                $is_blocks_page = $gateway->is_blocks_checkout_page();
+                if ($is_blocks_page) {
+                    $gateway->prepare_hosted_checkout_context('blocks');
                 }
-            }
 
-            // Fallback: generate fresh (blocks-only checkout where classic enqueue didn't run)
-            if (!$hosted_data) {
-                $gateway = $this->get_gateway_instance();
-                if ($gateway) {
-                    $result = $gateway->generate_hosted_page();
+                // Payment method data can also be collected while rendering a
+                // classic checkout. Never generate Blocks hosted data there:
+                // doing so creates a second page and overwrites the UID used by
+                // the classic SDK. Store API follow-up requests have no queried
+                // page, so the session context identifies their Blocks owner.
+                $is_rendered_classic_page = is_checkout()
+                    && get_queried_object_id()
+                    && !$is_blocks_page;
+
+                if (
+                    !$is_rendered_classic_page
+                    && ($is_blocks_page || $gateway->get_hosted_checkout_context() === 'blocks')
+                ) {
+                    $order  = $gateway->get_pending_order_for_gateway();
+                    $result = $gateway->generate_hosted_page($order);
                     if (!is_wp_error($result)) {
                         $hosted_data = $result;
                     }
