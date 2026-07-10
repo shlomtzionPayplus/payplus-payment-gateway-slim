@@ -56,12 +56,25 @@
     width: 100%;
     direction: ltr;
     padding: 14px 0 2px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    line-height: 15px;
 }
 
 #ppLogo .hf-image {
     height: 15px;
-    vertical-align: middle;
-    margin-inline-start: 3px;
+    display: inline-block;
+    position: relative;
+    top: 5px;
+    vertical-align: baseline;
+    margin-inline-start: 1px;
+}
+
+/* Blocks needs one pixel less tightening than the classic template. */
+.payplus-hf-blocks #ppLogo .hf-image {
+    margin-inline-start: 2px;
+    top: 3px;
 }
 
 .pp_iframe_h .hf-col-4 {

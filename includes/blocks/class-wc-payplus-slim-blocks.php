@@ -93,6 +93,9 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'iframeHeight' => (int) ($this->settings['iframe_height'] ?? 600),
             'ajaxUrl'      => admin_url('admin-ajax.php'),
             'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
+            'creditCardLabel' => __('Credit card', 'payplus-slim'),
+            'poweredByLabel'  => __('Powered by', 'payplus-slim'),
+            'payplusLogoUrl'  => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png',
         ];
 
         if ($display_mode === 'embedded') {

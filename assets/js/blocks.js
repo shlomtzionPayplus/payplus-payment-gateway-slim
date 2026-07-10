@@ -29,6 +29,9 @@
     const description = decodeEntities(gatewayData.description || "");
     const displayMode = gatewayData.displayMode || "redirect";
     const iframeHeight = gatewayData.iframeHeight || 600;
+    const creditCardLabel = decodeEntities(gatewayData.creditCardLabel || "Credit card");
+    const poweredByLabel = decodeEntities(gatewayData.poweredByLabel || "Powered by");
+    const payplusLogoUrl = gatewayData.payplusLogoUrl || "";
     const ajaxUrl = gatewayData.ajaxUrl || "";
     const pollNonce = gatewayData.pollNonce || "";
 
@@ -308,7 +311,7 @@
 
         return createElement(
             "div",
-            { ref: containerRef },
+            { ref: containerRef, className: "payplus-hf-blocks" },
             createElement(
                 "div",
                 { className: "pp_iframe_h" },
@@ -321,6 +324,16 @@
                         createElement(
                             "div",
                             { className: "hf-col-4" },
+                            // Header (same structure as classic template)
+                            createElement(
+                                "div",
+                                { id: "hostedTop" },
+                                createElement(
+                                    "div",
+                                    { className: "topText" },
+                                    creditCardLabel
+                                )
+                            ),
                             // Card holder name
                             createElement(
                                 "div",
@@ -453,6 +466,17 @@
                                     { className: "form-select", id: "payments", "aria-label": "Installments" },
                                     ...installmentOptions
                                 )
+                            ),
+                            // Footer (same structure as classic template)
+                            createElement(
+                                "div",
+                                { id: "ppLogo" },
+                                poweredByLabel,
+                                createElement("img", {
+                                    className: "hf-image",
+                                    src: payplusLogoUrl,
+                                    alt: "PayPlus",
+                                })
                             )
                         ),
                         // Hidden fields (customer data collected by SDK)
