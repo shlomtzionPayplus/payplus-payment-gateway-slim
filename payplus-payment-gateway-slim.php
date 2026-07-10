@@ -11,6 +11,7 @@
  * Author URI: https://www.payplus.co.il/
  * License: GPLv2 or later
  * Text Domain: payplus-payment-gateway-slim
+ * Domain Path: /languages
  */
 
 defined('ABSPATH') || exit;

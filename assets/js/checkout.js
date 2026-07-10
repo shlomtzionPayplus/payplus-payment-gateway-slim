@@ -7,7 +7,7 @@
  * detachUnloadEventsOnSubmit() before this event fires, so no beforeunload hack
  * is needed.
  */
-(function ($) {
+(function ($, i18n) {
     "use strict";
 
     if (typeof payplusSlim === "undefined") {
@@ -17,6 +17,7 @@
     var pollTimer = null;
     var paymentFrameOpen = false;
     var iframeHeight = payplusSlim.iframeHeight || 600;
+    var __ = i18n.__;
 
     $("form.checkout").on(
         "checkout_place_order_success",
@@ -60,10 +61,14 @@
 
     function createIframe(paymentUrl) {
         return $(
-            '<iframe class="payplus-slim-payment-iframe" title="Secure PayPlus payment" allow="payment *" allowpaymentrequest></iframe>'
+            '<iframe class="payplus-slim-payment-iframe" allow="payment *" allowpaymentrequest></iframe>'
         )
             .attr("id", "pp_iframe")
             .attr("src", paymentUrl)
+            .attr(
+                "title",
+                __("Secure PayPlus payment", "payplus-payment-gateway-slim")
+            )
             .css({
                 border: 0,
                 display: "block",
@@ -111,8 +116,8 @@
             '<div id="payplus-slim-popup-container"></div>'
         );
         var closeBtn = $(
-            '<button type="button" id="payplus-slim-popup-close" aria-label="Close">&times;</button>'
-        );
+            '<button type="button" id="payplus-slim-popup-close">&times;</button>'
+        ).attr("aria-label", __("Close", "payplus-payment-gateway-slim"));
         var iframe = createIframe(paymentUrl);
 
         container.append(closeBtn, iframe);
@@ -204,4 +209,4 @@
         "update_checkout.payplusSlim applied_coupon.payplusSlim removed_coupon.payplusSlim",
         resetCheckoutAfterPaymentFrame
     );
-})(jQuery);
+})(jQuery, window.wp.i18n);

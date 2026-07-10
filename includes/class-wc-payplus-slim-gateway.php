@@ -289,9 +289,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         wp_enqueue_script(
             'payplus-slim-checkout',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.js',
-            ['jquery'],
+            ['jquery', 'wp-i18n'],
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/checkout.js'),
             true
+        );
+        wp_set_script_translations(
+            'payplus-slim-checkout',
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
         );
 
         wp_localize_script('payplus-slim-checkout', 'payplusSlim', [
@@ -335,9 +340,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         wp_enqueue_script(
             'payplus-slim-hosted',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/hosted-fields.js',
-            ['jquery', 'payplus-slim-sdk'],
-            PAYPLUS_SLIM_VERSION,
+            ['jquery', 'wp-i18n', 'payplus-slim-sdk'],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/hosted-fields.js'),
             true
+        );
+        wp_set_script_translations(
+            'payplus-slim-hosted',
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
         );
 
         wp_localize_script('payplus-slim-hosted', 'payplusHosted', [

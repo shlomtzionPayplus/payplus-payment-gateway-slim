@@ -38,7 +38,7 @@ $payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
                         <label><?php esc_html_e('Phone', 'payplus-payment-gateway-slim'); ?></label>
                         <div class="hf-row" dir="ltr">
                             <div class="hf-col-3">
-                                <select class="form-select card-holder-phone-prefix" aria-label="Phone prefix">
+                                <select class="form-select card-holder-phone-prefix" aria-label="<?php esc_attr_e('Phone prefix', 'payplus-payment-gateway-slim'); ?>">
                                     <option value="1">+1</option>
                                     <option value="20">+20</option>
                                     <option value="27">+27</option>
@@ -82,7 +82,7 @@ $payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
                 </div>
                 <div id="payments-wrapper" class="fld-wrapper">
                     <label><?php esc_html_e('Installments', 'payplus-payment-gateway-slim'); ?></label>
-                    <select class="form-select" id="payments" aria-label="Installments">
+                    <select class="form-select" id="payments" aria-label="<?php esc_attr_e('Installments', 'payplus-payment-gateway-slim'); ?>">
                         <?php for ($payplus_slim_i = 1; $payplus_slim_i <= $max_installments; $payplus_slim_i++) : ?>
                             <option value="<?php echo esc_attr($payplus_slim_i); ?>"><?php echo esc_html($payplus_slim_i); ?></option>
                         <?php endfor; ?>
@@ -96,31 +96,31 @@ $payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
             <div class="hf-col-4" style="display: none">
                 <div class="hf-row">
                     <div class="hf-col-12 wrapper customer_name-wrapper">
-                        <label>Customer name</label>
+                        <label><?php esc_html_e('Customer name', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="customer_name" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper customer_id-wrapper">
-                        <label>Customer id</label>
+                        <label><?php esc_html_e('Customer ID', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="customer_id" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper phone-wrapper">
-                        <label>Phone</label>
+                        <label><?php esc_html_e('Phone', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="phone" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper email-wrapper">
-                        <label>email</label>
+                        <label><?php esc_html_e('Email', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="email" name="email" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper address-wrapper">
-                        <label>Address</label>
+                        <label><?php esc_html_e('Address', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="address" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper country-wrapper">
-                        <label>Country</label>
+                        <label><?php esc_html_e('Country', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="country" class="form-control" value="" />
                     </div>
                     <div class="hf-col-12 wrapper notes-wrapper">
-                        <label>Notes</label>
+                        <label><?php esc_html_e('Notes', 'payplus-payment-gateway-slim'); ?></label>
                         <input type="text" name="notes" class="form-control" value="" />
                     </div>
                 </div>

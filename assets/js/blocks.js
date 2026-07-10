@@ -15,7 +15,7 @@
  * - CART_STORE_KEY to invalidate stale cart data
  * - createPortal for rendering overlays outside the component tree
  */
-((registry, settings, element, htmlEntities, data, blocksData) => {
+((registry, settings, element, htmlEntities, data, blocksData, i18n) => {
     "use strict";
 
     const { registerPaymentMethod } = registry;
@@ -25,14 +25,24 @@
     const { decodeEntities } = htmlEntities;
     const { dispatch } = data;
     const { CHECKOUT_STORE_KEY, PAYMENT_STORE_KEY, CART_STORE_KEY } = blocksData;
+    const { __ } = i18n;
 
     const gatewayData = getSetting("payplus-slim_data", {});
-    const title = decodeEntities(gatewayData.title || "Pay with Credit Card (PayPlus)");
+    const title = decodeEntities(
+        gatewayData.title ||
+            __("Pay with Credit Card (PayPlus)", "payplus-payment-gateway-slim")
+    );
     const description = decodeEntities(gatewayData.description || "");
     const displayMode = gatewayData.displayMode || "redirect";
     const iframeHeight = gatewayData.iframeHeight || 600;
-    const creditCardLabel = decodeEntities(gatewayData.creditCardLabel || "Credit card");
-    const poweredByLabel = decodeEntities(gatewayData.poweredByLabel || "Powered by");
+    const creditCardLabel = decodeEntities(
+        gatewayData.creditCardLabel ||
+            __("Credit card", "payplus-payment-gateway-slim")
+    );
+    const poweredByLabel = decodeEntities(
+        gatewayData.poweredByLabel ||
+            __("Powered by", "payplus-payment-gateway-slim")
+    );
     const payplusLogoUrl = gatewayData.payplusLogoUrl || "";
     const ajaxUrl = gatewayData.ajaxUrl || "";
     const pollNonce = gatewayData.pollNonce || "";
@@ -97,7 +107,7 @@
                         type: "button",
                         id: "payplus-slim-popup-close",
                         onClick: onClose,
-                        "aria-label": "Close",
+                        "aria-label": __("Close", "payplus-payment-gateway-slim"),
                     },
                     "\u00D7"
                 ),
@@ -146,7 +156,7 @@
                 id: "pp_iframe",
                 className: "payplus-slim-payment-iframe",
                 src: paymentUrl,
-                title: "Secure PayPlus payment",
+                title: __("Secure PayPlus payment", "payplus-payment-gateway-slim"),
                 style: {
                     border: 0,
                     display: "block",
@@ -186,7 +196,7 @@
                     createElement(
                         "span",
                         null,
-                        isRtl ? "\u05EA\u05E9\u05DC\u05D5\u05DD \u05DE\u05EA\u05D1\u05E6\u05E2" : "Payment Processing"
+                        __("Payment Processing", "payplus-payment-gateway-slim")
                     )
                 )
             ),
@@ -286,8 +296,8 @@
 
         const direction = isRtl ? "right" : "left";
         const opposite = isRtl ? "left" : "right";
-        const monthLabel = isRtl ? "\u05D7\u05D5\u05D3\u05E9" : "Month";
-        const yearLabel = isRtl ? "\u05E9\u05E0\u05D4" : "Year";
+        const monthLabel = __("Month", "payplus-payment-gateway-slim");
+        const yearLabel = __("Year", "payplus-payment-gateway-slim");
         const expiryPlaceholder = isRtl
             ? yearLabel + " / " + monthLabel
             : monthLabel + " / " + yearLabel;
@@ -395,7 +405,11 @@
                             createElement(
                                 "div",
                                 { id: "card-holder-name-wrapper", className: "fld-wrapper" },
-                                createElement("label", null, isRtl ? "\u05E9\u05DD" : "Name"),
+                                createElement(
+                                    "label",
+                                    null,
+                                    __("Name", "payplus-payment-gateway-slim")
+                                ),
                                 createElement("input", {
                                     type: "text",
                                     id: "card-holder-name",
@@ -408,7 +422,11 @@
                             createElement(
                                 "div",
                                 { id: "id-number-wrapper", className: "fld-wrapper" },
-                                createElement("label", null, isRtl ? "\u05EA.\u05D6." : "ID Number"),
+                                createElement(
+                                    "label",
+                                    null,
+                                    __("ID Number", "payplus-payment-gateway-slim")
+                                ),
                                 createElement("input", {
                                     id: "id-number",
                                     type: "number",
@@ -420,7 +438,11 @@
                             createElement(
                                 "div",
                                 { className: "fld-wrapper", id: "invoice-name-wrapper" },
-                                createElement("label", null, isRtl ? "\u05E9\u05DD \u05DC\u05D7\u05E9\u05D1\u05D5\u05E0\u05D9\u05EA" : "Invoice Name"),
+                                createElement(
+                                    "label",
+                                    null,
+                                    __("Invoice Name", "payplus-payment-gateway-slim")
+                                ),
                                 createElement("input", {
                                     type: "text",
                                     id: "invoice-name",
@@ -435,7 +457,11 @@
                                 createElement(
                                     "div",
                                     { className: "hf-col-12" },
-                                    createElement("label", null, isRtl ? "\u05D8\u05DC\u05E4\u05D5\u05DF" : "Phone"),
+                                    createElement(
+                                        "label",
+                                        null,
+                                        __("Phone", "payplus-payment-gateway-slim")
+                                    ),
                                     createElement(
                                         "div",
                                         { className: "hf-row", dir: "ltr" },
@@ -444,7 +470,14 @@
                                             { className: "hf-col-3" },
                                             createElement(
                                                 "select",
-                                                { className: "form-select card-holder-phone-prefix", "aria-label": "Phone prefix", defaultValue: "972" },
+                                                {
+                                                    className: "form-select card-holder-phone-prefix",
+                                                    "aria-label": __(
+                                                        "Phone prefix",
+                                                        "payplus-payment-gateway-slim"
+                                                    ),
+                                                    defaultValue: "972",
+                                                },
                                                 createElement("option", { value: "1" }, "+1"),
                                                 createElement("option", { value: "20" }, "+20"),
                                                 createElement("option", { value: "27" }, "+27"),
@@ -475,7 +508,11 @@
                                 createElement(
                                     "div",
                                     { id: "cc-wrapper", className: "h-fld-wrapper" },
-                                    createElement("label", null, isRtl ? "\u05DE\u05E1\u05E4\u05E8 \u05DB\u05E8\u05D8\u05D9\u05E1" : "Card Number"),
+                                    createElement(
+                                        "label",
+                                        null,
+                                        __("Card Number", "payplus-payment-gateway-slim")
+                                    ),
                                     createElement(
                                         "div",
                                         { id: "cCard" },
@@ -517,10 +554,21 @@
                             createElement(
                                 "div",
                                 { id: "payments-wrapper", className: "fld-wrapper" },
-                                createElement("label", null, isRtl ? "\u05EA\u05E9\u05DC\u05D5\u05DE\u05D9\u05DD" : "Installments"),
+                                createElement(
+                                    "label",
+                                    null,
+                                    __("Installments", "payplus-payment-gateway-slim")
+                                ),
                                 createElement(
                                     "select",
-                                    { className: "form-select", id: "payments", "aria-label": "Installments" },
+                                    {
+                                        className: "form-select",
+                                        id: "payments",
+                                        "aria-label": __(
+                                            "Installments",
+                                            "payplus-payment-gateway-slim"
+                                        ),
+                                    },
                                     ...installmentOptions
                                 )
                             ),
@@ -626,21 +674,29 @@
 
         const handleRegenerate = useCallback(() => {
             resetEmbeddedCheckout();
-            setError(isRtl ? "\u05DE\u05D0\u05EA\u05D7\u05DC \u05DE\u05D7\u05D3\u05E9..." : "Reinitializing...");
+            setError(
+                __("Reinitializing payment fields...", "payplus-payment-gateway-slim")
+            );
             regenerateHostedPage().then((res) => {
                 if (res && res.success && res.data) {
                     hostedData = res.data;
                     setSdkKey((k) => k + 1);
                     setError("");
                 } else {
-                    setError(isRtl
-                        ? "\u05E9\u05D2\u05D9\u05D0\u05D4. \u05E8\u05E2\u05E0\u05E0/\u05D9 \u05D0\u05EA \u05D4\u05D3\u05E3."
-                        : "Error. Please refresh the page.");
+                    setError(
+                        __(
+                            "Reinitialization failed. Please refresh the page.",
+                            "payplus-payment-gateway-slim"
+                        )
+                    );
                 }
             }).catch(() => {
-                setError(isRtl
-                    ? "\u05E9\u05D2\u05D9\u05D0\u05D4. \u05E8\u05E2\u05E0\u05E0/\u05D9 \u05D0\u05EA \u05D4\u05D3\u05E3."
-                    : "Error. Please refresh the page.");
+                setError(
+                    __(
+                        "Reinitialization failed. Please refresh the page.",
+                        "payplus-payment-gateway-slim"
+                    )
+                );
             });
         }, [resetEmbeddedCheckout]);
 
@@ -660,7 +716,7 @@
                     const errMsg =
                         detail.errors[0].message ||
                         detail.results.description ||
-                        "Payment error";
+                        __("Payment error", "payplus-payment-gateway-slim");
                     const errCode = detail.results ? detail.results.error_code : 0;
 
                     if (errMsg === "block-double-transactions" || errCode === 72) {
@@ -698,16 +754,20 @@
                                 setError(
                                     res.data
                                         ? res.data.message
-                                        : "Payment verification failed."
+                                        : __(
+                                              "Payment verification failed.",
+                                              "payplus-payment-gateway-slim"
+                                          )
                                 );
                                 resetEmbeddedCheckout();
                             }
                         })
                         .catch(() => {
                             setError(
-                                isRtl
-                                    ? "\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D1\u05D0\u05D9\u05DE\u05D5\u05EA \u05D4\u05EA\u05E9\u05DC\u05D5\u05DD."
-                                    : "Error verifying payment."
+                                __(
+                                    "Error verifying payment.",
+                                    "payplus-payment-gateway-slim"
+                                )
                             );
                             resetEmbeddedCheckout();
                         });
@@ -807,7 +867,10 @@
                         setError(
                             bound && bound.data && bound.data.message
                                 ? bound.data.message
-                                : "Could not prepare payment. Please try again."
+                                : __(
+                                      "Could not prepare payment. Please try again.",
+                                      "payplus-payment-gateway-slim"
+                                  )
                         );
                         resetEmbeddedCheckout();
                         return true;
@@ -1025,5 +1088,6 @@
     window.wp.element,
     window.wp.htmlEntities,
     window.wp.data,
-    window.wc.wcBlocksData
+    window.wc.wcBlocksData,
+    window.wp.i18n
 );
