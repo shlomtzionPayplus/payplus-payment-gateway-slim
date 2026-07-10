@@ -17,20 +17,21 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private string $paying_vat;
     private bool $hide_other_charge_methods;
     private bool $auto_load_apple_pay_script;
+    private bool $google_pay_button_enabled;
+    private bool $google_pay_floating_button_enabled;
 
     public function __construct()
     {
-        $this->id                 = 'payplus-slim';
-        $this->has_fields         = false;
-        $this->method_title       = __('PayPlus Slim', 'payplus-payment-gateway-slim');
-        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-payment-gateway-slim');
+        $this->configure_gateway_identity();
+        $this->has_fields = false;
         $this->supports           = ['products', 'refunds'];
 
         $this->init_form_fields();
         $this->init_settings();
 
-        $this->title            = $this->get_option('title');
-        $this->description      = $this->get_option('description');
+        $this->enabled          = $this->get_gateway_enabled();
+        $this->title            = $this->get_checkout_title();
+        $this->description      = $this->get_checkout_description();
         $this->is_sandbox       = $this->get_option('api_test_mode') === 'yes';
         $this->api_key          = $this->is_sandbox ? $this->get_option('dev_api_key') : $this->get_option('api_key');
         $this->secret_key       = $this->is_sandbox ? $this->get_option('dev_secret_key') : $this->get_option('secret_key');
@@ -38,13 +39,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->charge_method    = (int) $this->get_option('transaction_type', '1');
         $this->successful_status = $this->get_option('successful_order_status', 'processing');
         $this->logging_enabled  = $this->get_option('logging') === 'yes';
-        $this->display_mode     = $this->get_option('display_mode', 'redirect');
+        $this->display_mode     = $this->get_configured_display_mode();
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
         $this->max_installments = (int) $this->get_option('max_installments', 1);
         $this->paying_vat       = $this->get_option('paying_vat', 'yes');
         $hide_other_methods     = $this->get_option('hide_other_charge_methods', 'yes');
         $this->hide_other_charge_methods = in_array($hide_other_methods, ['yes', '1'], true);
         $this->auto_load_apple_pay_script = $this->get_option('auto_load_apple_pay_script', 'yes') === 'yes';
+        $this->google_pay_button_enabled = $this->get_option('enable_google_pay_button', 'no') === 'yes';
+        $this->google_pay_floating_button_enabled = $this->get_option('enable_google_pay_floating_button', 'yes') === 'yes';
 
         if ($this->display_mode === 'embedded') {
             $this->has_fields = true;
@@ -52,21 +55,61 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $this->api_url = $this->is_sandbox ? PAYPLUS_SLIM_API_URL_DEV : PAYPLUS_SLIM_API_URL_PRODUCTION;
 
-        add_action('woocommerce_update_options_payment_gateways_' . $this->id, [$this, 'process_admin_options']);
         add_action('woocommerce_receipt_' . $this->id, [$this, 'receipt_page']);
-        add_action('woocommerce_api_payplus_slim_gateway', [$this, 'handle_return']);
-        add_action('woocommerce_api_payplus_slim_callback', [$this, 'handle_callback']);
 
-        add_action('wp_ajax_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
-        add_action('wp_ajax_nopriv_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
+        if ($this->is_primary_gateway()) {
+            add_action('woocommerce_update_options_payment_gateways_' . $this->id, [$this, 'process_admin_options']);
+            add_action('woocommerce_api_payplus_slim_gateway', [$this, 'handle_return']);
+            add_action('woocommerce_api_payplus_slim_callback', [$this, 'handle_callback']);
 
-        // Render the hosted-fields markup ONCE, outside the payment box that WC
-        // replaces via AJAX on every checkout update (address/shipping/coupon
-        // changes). JS relocates it into place instead of recreating it, so the
-        // mounted PayPlus iframes are never destroyed. See render_hosted_fields_store().
-        // Hooked on both the main checkout page and the pay-for-order page.
-        add_action('woocommerce_before_checkout_form', [$this, 'render_hosted_fields_store']);
-        add_action('woocommerce_pay_order_before_payment', [$this, 'render_hosted_fields_store']);
+            add_action('wp_ajax_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
+            add_action('wp_ajax_nopriv_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
+
+            // Render the hosted-fields markup ONCE, outside the payment box that WC
+            // replaces via AJAX on every checkout update (address/shipping/coupon
+            // changes). JS relocates it into place instead of recreating it, so the
+            // mounted PayPlus iframes are never destroyed. See render_hosted_fields_store().
+            // Hooked on both the main checkout page and the pay-for-order page.
+            add_action('woocommerce_before_checkout_form', [$this, 'render_hosted_fields_store']);
+            add_action('woocommerce_pay_order_before_payment', [$this, 'render_hosted_fields_store']);
+        }
+    }
+
+    protected function configure_gateway_identity(): void
+    {
+        $this->id                 = 'payplus-slim';
+        $this->method_title       = __('PayPlus Slim', 'payplus-payment-gateway-slim');
+        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-payment-gateway-slim');
+    }
+
+    protected function is_primary_gateway(): bool
+    {
+        return true;
+    }
+
+    protected function get_gateway_enabled(): string
+    {
+        return $this->get_option('enabled', 'no');
+    }
+
+    protected function get_checkout_title(): string
+    {
+        return $this->get_option('title');
+    }
+
+    protected function get_checkout_description(): string
+    {
+        return $this->get_option('description');
+    }
+
+    protected function get_configured_display_mode(): string
+    {
+        return $this->get_option('display_mode', 'redirect');
+    }
+
+    public function get_settings_url(): string
+    {
+        return admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
     }
 
     public function init_form_fields(): void
@@ -122,6 +165,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'yes' => __('Yes — show only credit card', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
+            ],
+            'enable_google_pay_button' => [
+                'title'       => __('Google Pay Payment-Page Button', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Google Pay as a separate checkout payment option', 'payplus-payment-gateway-slim'),
+                'description' => __('Uses the same PayPlus credentials and payment page while opening Google Pay as the only available charge method.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+            ],
+            'enable_google_pay_floating_button' => [
+                'title'       => __('Floating Google Pay Button', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show the fixed Google Pay shortcut on checkout', 'payplus-payment-gateway-slim'),
+                'description' => __('Displays a fixed Google Pay button near the top side of the checkout viewport. The normal Google Pay payment option remains available.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
             ],
             'auto_load_apple_pay_script' => [
                 'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-payment-gateway-slim'),
@@ -235,13 +294,44 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     /**
      * Enqueue frontend assets for payment-page iframe modes.
      */
-    public function enqueue_checkout_scripts(): void
+    public function enqueue_checkout_scripts(bool $google_pay_available = false): void
     {
         if (!is_checkout()) {
             return;
         }
 
         $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
+        $google_payment_page_enabled = $this->google_pay_button_enabled && $google_pay_available;
+        if (
+            $google_payment_page_enabled
+            && $this->google_pay_floating_button_enabled
+            && !is_order_received_page()
+            && !is_wc_endpoint_url('order-pay')
+        ) {
+            wp_enqueue_style(
+                'payplus-slim-checkout',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+                [],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+            );
+            wp_enqueue_script(
+                'payplus-slim-google-pay-floating',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.js',
+                [],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.js'),
+                true
+            );
+            wp_localize_script(
+                'payplus-slim-google-pay-floating',
+                'payplusSlimGooglePayFloating',
+                [
+                    'gatewayId' => 'payplus-slim-google-pay',
+                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-pay.svg',
+                    'label'     => __('Pay with Google Pay', 'payplus-payment-gateway-slim'),
+                ]
+            );
+        }
+
         if (
             $this->auto_load_apple_pay_script
             && in_array($this->display_mode, $payment_page_iframe_modes, true)
@@ -266,7 +356,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             $this->prepare_hosted_checkout_context('classic');
             $this->enqueue_hosted_scripts();
-            return;
+            if (!$google_payment_page_enabled) {
+                return;
+            }
         }
 
         // Checkout Blocks loads its own registered payment-method script and
@@ -275,7 +367,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
-        if (!in_array($this->display_mode, $payment_page_iframe_modes, true)) {
+        $checkout_display_mode = $this->display_mode;
+        if ($checkout_display_mode === 'embedded') {
+            $checkout_display_mode = 'popup_iframe';
+        }
+
+        $uses_payment_page_iframe = in_array($checkout_display_mode, $payment_page_iframe_modes, true);
+        if (!$uses_payment_page_iframe && !$google_payment_page_enabled) {
             return;
         }
 
@@ -285,6 +383,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             [],
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
         );
+
+        if (!$uses_payment_page_iframe) {
+            return;
+        }
 
         wp_enqueue_script(
             'payplus-slim-checkout',
@@ -303,7 +405,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'ajaxUrl'      => admin_url('admin-ajax.php'),
             'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
             'iframeHeight' => $this->iframe_height,
-            'displayMode'  => $this->display_mode,
+            'displayMode'  => $checkout_display_mode,
         ]);
     }
 
@@ -461,7 +563,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             }
 
             // Store in meta so blocks hook can read it without a second API call
-            $order->update_meta_data('_payplus_slim_payment_url', $payment_link);
+            $order->update_meta_data($this->get_payment_url_meta_key(), $payment_link);
             $order->save();
 
             $is_popup = $this->display_mode === 'popup_iframe';
@@ -475,6 +577,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus_slim_payment_url'     => $payment_link,
                 'payplus_slim_order_id'        => $order_id,
                 'payplus_slim_received_url'    => $order->get_checkout_order_received_url(),
+                'payplus_slim_gateway_id'      => $this->id,
             ];
         }
 
@@ -654,14 +757,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     private function get_or_create_payment_link(WC_Order $order)
     {
-        $payment_link = (string) $order->get_meta('_payplus_slim_payment_url');
+        $payment_link = (string) $order->get_meta($this->get_payment_url_meta_key());
         if ($payment_link !== '') {
             return $payment_link;
         }
 
         $payment_link = $this->generate_payment_link($order);
         if (!is_wp_error($payment_link)) {
-            $order->update_meta_data('_payplus_slim_payment_url', $payment_link);
+            $order->update_meta_data($this->get_payment_url_meta_key(), $payment_link);
             $order->save();
         }
 
@@ -1409,6 +1512,21 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         return $this->generate_payment_link($order);
     }
 
+    public function get_payment_url_meta_key(): string
+    {
+        return '_payplus_slim_payment_url';
+    }
+
+    protected function get_default_charge_method(): string
+    {
+        return 'credit-card';
+    }
+
+    protected function should_hide_other_charge_methods(): bool
+    {
+        return $this->hide_other_charge_methods;
+    }
+
     /**
      * Generate payment page link via the PayPlus API.
      *
@@ -1467,8 +1585,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'sendEmailApproval'         => false,
             'sendEmailFailure'          => false,
             'create_token'              => false,
-            'hide_other_charge_methods' => $this->hide_other_charge_methods,
-            'charge_default'            => 'credit-card',
+            'hide_other_charge_methods' => $this->should_hide_other_charge_methods(),
+            'charge_default'            => $this->get_default_charge_method(),
         ];
 
         $payload['paying_vat'] = $this->resolve_paying_vat($order);

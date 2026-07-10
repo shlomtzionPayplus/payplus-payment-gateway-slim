@@ -37,9 +37,11 @@ add_action('plugins_loaded', function () {
     }
 
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-gateway.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay-gateway.php';
 
     add_filter('woocommerce_payment_gateways', function (array $gateways): array {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
+        $gateways[] = 'WC_PayPlus_Slim_Google_Pay_Gateway';
         return $gateways;
     });
 
@@ -51,7 +53,9 @@ add_action('plugins_loaded', function () {
         }
         $available = $gateways->get_available_payment_gateways();
         if (isset($available['payplus-slim'])) {
-            $available['payplus-slim']->enqueue_checkout_scripts();
+            $available['payplus-slim']->enqueue_checkout_scripts(
+                isset($available['payplus-slim-google-pay'])
+            );
         }
     });
 
@@ -128,6 +132,7 @@ add_action('woocommerce_blocks_loaded', function () {
         'woocommerce_blocks_payment_method_type_registration',
         function (Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry $registry) {
             $registry->register(new WC_PayPlus_Slim_Blocks());
+            $registry->register(new WC_PayPlus_Slim_Google_Pay_Blocks());
         }
     );
 });

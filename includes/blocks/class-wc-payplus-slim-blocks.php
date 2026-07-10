@@ -13,7 +13,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
     {
         $this->settings = get_option("woocommerce_{$this->name}_settings", []);
 
-        $display_mode = $this->settings['display_mode'] ?? 'redirect';
+        $display_mode = $this->get_display_mode();
 
         if (in_array($display_mode, ['popup_iframe', 'inline_iframe'], true)) {
             add_action(
@@ -44,9 +44,9 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
     {
         $handle    = 'payplus-slim-blocks';
         $asset_url = PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/blocks.js';
-        $display_mode = $this->settings['display_mode'] ?? 'redirect';
+        $display_mode = $this->get_display_mode();
 
-        $deps = ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-html-entities', 'wp-data', 'wc-blocks-data-store'];
+        $deps = ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-html-entities', 'wp-data', 'wp-i18n', 'wc-blocks-data-store'];
 
         if ($display_mode === 'embedded') {
             wp_register_script(
@@ -73,6 +73,11 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/blocks.js'),
             true
         );
+        wp_set_script_translations(
+            $handle,
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+        );
 
         if (in_array($display_mode, ['popup_iframe', 'inline_iframe', 'iframe_page'], true)) {
             wp_register_style(
@@ -89,7 +94,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
 
     public function get_payment_method_data(): array
     {
-        $display_mode = $this->settings['display_mode'] ?? 'redirect';
+        $display_mode = $this->get_display_mode();
 
         $data = [
             'title'        => $this->get_setting('title'),
@@ -163,13 +168,14 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
         }
 
         $order = $context->order;
-        $payment_link = $order->get_meta('_payplus_slim_payment_url');
+        $gateway = $this->get_gateway_instance();
+        if (!$gateway) {
+            return;
+        }
+
+        $payment_link = $order->get_meta($gateway->get_payment_url_meta_key());
 
         if (!$payment_link) {
-            $gateway = $this->get_gateway_instance();
-            if (!$gateway) {
-                return;
-            }
             $payment_link = $gateway->get_payment_link_for_order($order);
 
             if (is_wp_error($payment_link)) {
@@ -182,7 +188,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             }
         }
 
-        $display_mode = $this->settings['display_mode'] ?? 'redirect';
+        $display_mode = $this->get_display_mode();
         $is_popup     = $display_mode === 'popup_iframe';
 
         /** @var array<string, mixed> $payment_details */
@@ -227,5 +233,82 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
     {
         $gateways = WC()->payment_gateways->payment_gateways();
         return $gateways[$this->name] ?? null;
+    }
+
+    protected function get_display_mode(): string
+    {
+        return $this->settings['display_mode'] ?? 'redirect';
+    }
+}
+
+class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
+{
+    protected $name = 'payplus-slim-google-pay';
+
+    public function initialize(): void
+    {
+        $this->settings = get_option('woocommerce_payplus-slim_settings', []);
+        $display_mode = $this->get_display_mode();
+
+        if (in_array($display_mode, ['popup_iframe', 'inline_iframe'], true)) {
+            add_action(
+                'woocommerce_rest_checkout_process_payment_with_context',
+                [$this, 'inject_payment_page_data'],
+                10,
+                2
+            );
+        }
+    }
+
+    public function get_payment_method_script_handles(): array
+    {
+        $handle = 'payplus-slim-google-pay-blocks';
+
+        wp_register_script(
+            $handle,
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-blocks.js',
+            ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-blocks.js'),
+            true
+        );
+        wp_set_script_translations(
+            $handle,
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+        );
+
+        wp_register_style(
+            'payplus-slim-google-pay-style',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+        );
+        wp_enqueue_style('payplus-slim-google-pay-style');
+
+        return [$handle];
+    }
+
+    public function get_payment_method_data(): array
+    {
+        return [
+            'title'            => __('Pay with Google Pay', 'payplus-payment-gateway-slim'),
+            'description'      => __('Continue to the secure PayPlus payment page to pay with Google Pay.', 'payplus-payment-gateway-slim'),
+            'supports'         => ['products'],
+            'displayMode'      => $this->get_display_mode(),
+            'iframeHeight'     => (int) ($this->settings['iframe_height'] ?? 600),
+            'ajaxUrl'          => admin_url('admin-ajax.php'),
+            'pollNonce'        => wp_create_nonce('payplus_slim_poll'),
+            'googlePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-pay.svg',
+        ];
+    }
+
+    protected function get_display_mode(): string
+    {
+        $main_display_mode = $this->settings['display_mode'] ?? 'redirect';
+        if ($main_display_mode !== 'embedded') {
+            return $main_display_mode;
+        }
+
+        return 'popup_iframe';
     }
 }

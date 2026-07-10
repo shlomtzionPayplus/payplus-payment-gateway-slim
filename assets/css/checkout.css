@@ -76,6 +76,84 @@
     max-width: 700px;
 }
 
+li.payment_method_payplus-slim-google-pay > input + label,
+.payplus-slim-google-pay-label {
+    align-items: center;
+    background: #000;
+    border: 1px solid #000;
+    border-radius: 4px;
+    box-sizing: border-box;
+    color: #fff;
+    display: inline-flex;
+    font-weight: 600;
+    gap: 0.55rem;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.55rem 1rem;
+}
+
+li.payment_method_payplus-slim-google-pay > input:focus + label {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1a73e8;
+}
+
+li.payment_method_payplus-slim-google-pay > input + label img,
+.payplus-slim-google-pay-label img {
+    background: #fff;
+    border-radius: 3px;
+    float: none;
+    height: 28px;
+    margin: 0;
+    max-height: 28px;
+    max-width: 72px;
+    padding: 1px 4px;
+    width: auto;
+}
+
+.payplus-slim-google-pay-floating {
+    align-items: center;
+    background: #000;
+    border: 1px solid #000;
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    color: #fff;
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 15px;
+    font-weight: 600;
+    gap: 0.6rem;
+    inset-inline-end: 20px;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0.6rem 1rem;
+    position: fixed;
+    top: 120px;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    z-index: 99998;
+}
+
+.payplus-slim-google-pay-floating:hover {
+    transform: translateY(-1px);
+}
+
+.payplus-slim-google-pay-floating:focus-visible {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1a73e8;
+    outline: 0;
+}
+
+.payplus-slim-google-pay-floating:disabled,
+.payplus-slim-google-pay-floating.is-processing {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.payplus-slim-google-pay-floating img {
+    background: #fff;
+    border-radius: 3px;
+    height: 28px;
+    padding: 1px 4px;
+    width: auto;
+}
+
 @keyframes ppSlimFadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -99,5 +177,11 @@
 
     .payplus-slim-payment-iframe {
         min-height: 70vh;
+    }
+
+    .payplus-slim-google-pay-floating {
+        inset-inline: 12px;
+        top: 88px;
+        width: calc(100% - 24px);
     }
 }

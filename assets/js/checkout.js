@@ -45,14 +45,15 @@
                 result.payplus_slim_payment_url,
                 result.payplus_slim_received_url,
                 result.payplus_slim_order_id,
-                result.payplus_slim_popup ? "popup" : "inline"
+                result.payplus_slim_popup ? "popup" : "inline",
+                result.payplus_slim_gateway_id || "payplus-slim"
             );
         }
     );
 
-    function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, mode) {
+    function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, mode, gatewayId) {
         if (mode === "inline") {
-            openInline(paymentUrl, orderReceivedUrl, orderId);
+            openInline(paymentUrl, orderReceivedUrl, orderId, gatewayId);
             return;
         }
 
@@ -78,15 +79,25 @@
             });
     }
 
-    function openInline(paymentUrl, orderReceivedUrl, orderId) {
+    function openInline(paymentUrl, orderReceivedUrl, orderId, gatewayId) {
         removePaymentFrames();
 
+        if (
+            gatewayId !== "payplus-slim" &&
+            gatewayId !== "payplus-slim-google-pay"
+        ) {
+            gatewayId = "payplus-slim";
+        }
+
         var paymentBox = $(
-            "li.payment_method_payplus-slim .payment_box.payment_method_payplus-slim"
+            "li.payment_method_" +
+                gatewayId +
+                " .payment_box.payment_method_" +
+                gatewayId
         ).first();
 
         if (!paymentBox.length) {
-            paymentBox = $(".payment_box.payment_method_payplus-slim").first();
+            paymentBox = $(".payment_box.payment_method_" + gatewayId).first();
         }
 
         if (!paymentBox.length) {
@@ -194,11 +205,7 @@
     $(document.body).on(
         "change.payplusSlim",
         "input[name='payment_method']",
-        function () {
-            if (this.value !== "payplus-slim") {
-                resetCheckoutAfterPaymentFrame();
-            }
-        }
+        resetCheckoutAfterPaymentFrame
     );
 
     // WooCommerce fires update_checkout before recalculating/replacing checkout
