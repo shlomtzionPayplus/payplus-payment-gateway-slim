@@ -53,6 +53,42 @@
         }
     }
 
+    function ensureProcessingOverlay() {
+        var $overlay = $('#payplus-hf-processing-overlay');
+        if ($overlay.length) {
+            return $overlay;
+        }
+
+        var label = isRtl ? 'תשלום מתבצע' : 'Payment Processing';
+        $overlay = $(
+            '<div id="payplus-hf-processing-overlay" class="payplus-hf-processing-overlay" role="status" aria-live="polite" aria-hidden="true">' +
+                '<div class="payplus-hf-processing-content">' +
+                    '<span class="payplus-hf-processing-spinner" aria-hidden="true"></span>' +
+                    '<span>' + label + '</span>' +
+                '</div>' +
+            '</div>'
+        );
+        $('body').append($overlay);
+        return $overlay;
+    }
+
+    function showProcessingOverlay() {
+        ensureProcessingOverlay().attr('aria-hidden', 'false').addClass('is-active');
+        $('body').addClass('payplus-hf-is-processing');
+        $('#place_order').prop('disabled', true).addClass('pp-hf-submitting');
+    }
+
+    function hideProcessingOverlay() {
+        $('#payplus-hf-processing-overlay').attr('aria-hidden', 'true').removeClass('is-active');
+        $('body').removeClass('payplus-hf-is-processing');
+    }
+
+    function stopPaymentProcessing() {
+        paymentSubmitted = false;
+        hideProcessingOverlay();
+        resetButton();
+    }
+
     // ─── DOM relocation (see file header) ──────────────────────────────────────
 
     // Once mounted, move the complete iframe tree out synchronously before WC
@@ -310,7 +346,11 @@
 
     function bindSdkEvents() {
         hf.Upon('pp_submitProcess', function (e) {
-            $('#place_order').prop('disabled', e.detail).addClass('pp-hf-submitting');
+            if (e.detail) {
+                showProcessingOverlay();
+            } else if (!paymentSubmitted) {
+                stopPaymentProcessing();
+            }
         });
 
         hf.Upon('pp_responseFromServer', function (e) {
@@ -329,8 +369,7 @@
                 }
 
                 showFieldError(errMsg + (errField ? ' (' + errField + ')' : ''));
-                resetButton();
-                paymentSubmitted = false;
+                stopPaymentProcessing();
                 return;
             }
 
@@ -354,12 +393,12 @@
                             window.location.href = res.data.redirect;
                         } else {
                             showFieldError(res.data ? res.data.message : 'Payment verification failed.');
-                            resetButton();
+                            stopPaymentProcessing();
                         }
                     },
                     error: function () {
                         showFieldError(isRtl ? 'שגיאה באימות התשלום.' : 'Error verifying payment.');
-                        resetButton();
+                        stopPaymentProcessing();
                     }
                 });
             }
@@ -376,9 +415,8 @@
 
     function handleRegenerate() {
         log('handleRegenerate: requesting a fresh hosted page');
+        stopPaymentProcessing();
         showFieldError(isRtl ? 'מאתחל שדות תשלום מחדש...' : 'Reinitializing payment fields...');
-        resetButton();
-        paymentSubmitted = false;
 
         regenerateHostedPage().then(function (res) {
             if (res.success && res.data) {
@@ -463,9 +501,11 @@
 
                 $('#pp-hf-error').fadeOut();
             } else {
+                stopPaymentProcessing();
                 showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
             }
         }).fail(function () {
+            stopPaymentProcessing();
             showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
         });
     }
@@ -503,6 +543,27 @@
     // Store order ID from WC response (set by process_payment)
     var pendingOrderId = null;
 
+    // WooCommerce's gateway-specific pre-submit hook runs after checkout
+    // validation and immediately before its order AJAX request.
+    $('form.checkout').on('checkout_place_order_payplus-slim', function () {
+        if (!sdkReady || !hf) {
+            showFieldError(isRtl ? 'שדות התשלום עדיין נטענים.' : 'Payment fields are still loading.');
+            stopPaymentProcessing();
+            return false;
+        }
+
+        showProcessingOverlay();
+        return true;
+    });
+
+    // Validation, Store/API, or gateway failures return classic checkout to an
+    // editable state. WooCommerce emits this for process_payment failures too.
+    $(document.body).on('checkout_error', function () {
+        if ($('#payplus-hf-processing-overlay').hasClass('is-active')) {
+            stopPaymentProcessing();
+        }
+    });
+
     // Intercept WC classic checkout place_order_success.
     //
     // IMPORTANT: WC's checkout.js only takes the "success" branch (and skips the
@@ -519,12 +580,14 @@
 
         log('checkout_place_order_success: order #' + result.payplus_slim_order_id + ' (hf=' + !!hf + ', sdkInitialized=' + sdkInitialized + ')');
 
+        showProcessingOverlay();
         result.redirect = '#payplus-hosted-processing';
         $('form.checkout').removeClass('processing').unblock();
 
         if (!hf) {
             log('checkout_place_order_success: SDK never initialized — fields container was likely lost');
             showFieldError(isRtl ? 'שדות התשלום לא אותחלו. רעננ/י את הדף.' : 'Payment fields not initialized. Please refresh the page.');
+            stopPaymentProcessing();
             return true;
         }
 
@@ -534,6 +597,7 @@
         var submit = function () {
             log('checkout_place_order_success: submitting payment for order #' + pendingOrderId);
             paymentSubmitted = true;
+            showProcessingOverlay();
             hf.SubmitPayment();
         };
 
@@ -554,6 +618,7 @@
 
     function resetButton() {
         $('#place_order').prop('disabled', false).removeClass('pp-hf-submitting');
+        $('form.checkout').removeClass('processing').unblock();
     }
 
 })(jQuery);

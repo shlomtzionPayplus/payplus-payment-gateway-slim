@@ -106,6 +106,40 @@
         );
     };
 
+    const ProcessingOverlay = ({ visible }) => {
+        useEffect(() => {
+            document.body.classList.toggle("payplus-hf-is-processing", visible);
+            return () => document.body.classList.remove("payplus-hf-is-processing");
+        }, [visible]);
+
+        if (!visible) return null;
+
+        return createPortal(
+            createElement(
+                "div",
+                {
+                    className: "payplus-hf-processing-overlay is-active",
+                    role: "status",
+                    "aria-live": "polite",
+                },
+                createElement(
+                    "div",
+                    { className: "payplus-hf-processing-content" },
+                    createElement("span", {
+                        className: "payplus-hf-processing-spinner",
+                        "aria-hidden": "true",
+                    }),
+                    createElement(
+                        "span",
+                        null,
+                        isRtl ? "\u05EA\u05E9\u05DC\u05D5\u05DD \u05DE\u05EA\u05D1\u05E6\u05E2" : "Payment Processing"
+                    )
+                )
+            ),
+            document.body
+        );
+    };
+
     // ─── Shared utility functions ───────────────────────────────────────────────
 
     let hostedAmountUpdateQueue = Promise.resolve();
@@ -463,14 +497,31 @@
 
     const Content = (props) => {
         const { eventRegistration, emitResponse } = props;
-        const { onCheckoutSuccess } = eventRegistration || {};
+        const {
+            onCheckoutSuccess,
+            onCheckoutFail,
+            onPaymentProcessing,
+            onPaymentSetup,
+        } = eventRegistration || {};
         const [popupData, setPopupData] = useState(null);
         const hfRef = useRef(null);
         const pendingOrderIdRef = useRef(null);
         const [error, setError] = useState("");
         const [sdkKey, setSdkKey] = useState(0);
+        const [isProcessing, setIsProcessing] = useState(false);
+
+        const resetEmbeddedCheckout = useCallback(() => {
+            setIsProcessing(false);
+            try {
+                dispatch(CHECKOUT_STORE_KEY).__internalSetIdle();
+            } catch (e) {}
+            try {
+                dispatch(PAYMENT_STORE_KEY).__internalSetPaymentIdle();
+            } catch (e) {}
+        }, []);
 
         const handleRegenerate = useCallback(() => {
+            resetEmbeddedCheckout();
             setError(isRtl ? "\u05DE\u05D0\u05EA\u05D7\u05DC \u05DE\u05D7\u05D3\u05E9..." : "Reinitializing...");
             regenerateHostedPage().then((res) => {
                 if (res && res.success && res.data) {
@@ -487,10 +538,16 @@
                     ? "\u05E9\u05D2\u05D9\u05D0\u05D4. \u05E8\u05E2\u05E0\u05E0/\u05D9 \u05D0\u05EA \u05D4\u05D3\u05E3."
                     : "Error. Please refresh the page.");
             });
-        }, []);
+        }, [resetEmbeddedCheckout]);
 
         const onSdkReady = useCallback((hfInstance) => {
             hfRef.current = hfInstance;
+
+            hfInstance.Upon("pp_submitProcess", (e) => {
+                if (e.detail) {
+                    setIsProcessing(true);
+                }
+            });
 
             hfInstance.Upon("pp_responseFromServer", (e) => {
                 const detail = e.detail;
@@ -508,6 +565,7 @@
                     }
 
                     setError(errMsg);
+                    resetEmbeddedCheckout();
                     return;
                 }
 
@@ -538,6 +596,7 @@
                                         ? res.data.message
                                         : "Payment verification failed."
                                 );
+                                resetEmbeddedCheckout();
                             }
                         })
                         .catch(() => {
@@ -546,6 +605,7 @@
                                     ? "\u05E9\u05D2\u05D9\u05D0\u05D4 \u05D1\u05D0\u05D9\u05DE\u05D5\u05EA \u05D4\u05EA\u05E9\u05DC\u05D5\u05DD."
                                     : "Error verifying payment."
                             );
+                            resetEmbeddedCheckout();
                         });
                 }
             });
@@ -557,7 +617,32 @@
             hfInstance.Upon("pp_noAttemptedRemaining", () => {
                 handleRegenerate();
             });
-        }, [handleRegenerate]);
+        }, [handleRegenerate, resetEmbeddedCheckout]);
+
+        // Blocks has its own checkout event pipeline. Start blocking as soon
+        // as its payment setup/processing observer runs, before Store API
+        // creates the order.
+        useEffect(() => {
+            if (displayMode !== "embedded") return;
+            const paymentHook = onPaymentProcessing || onPaymentSetup;
+            if (!paymentHook) return;
+
+            return paymentHook(() => {
+                setError("");
+                setIsProcessing(true);
+                return { type: emitResponse.responseTypes.SUCCESS };
+            });
+        }, [onPaymentProcessing, onPaymentSetup, emitResponse]);
+
+        // Validation or Store API failures must restore Blocks' checkout and
+        // payment stores so the shopper can edit fields and try again.
+        useEffect(() => {
+            if (displayMode !== "embedded" || !onCheckoutFail) return;
+            return onCheckoutFail(() => {
+                resetEmbeddedCheckout();
+                return true;
+            });
+        }, [onCheckoutFail, resetEmbeddedCheckout]);
 
         // Handle onCheckoutSuccess for both popup and embedded modes
         useEffect(() => {
@@ -591,6 +676,7 @@
 
                 // Embedded (hosted fields) mode
                 if (details.payplus_slim_hosted_fields && hfRef.current) {
+                    setIsProcessing(true);
                     // Store order ID from WC response for confirm call
                     pendingOrderIdRef.current = details.payplus_slim_order_id || null;
 
@@ -609,6 +695,7 @@
                                 ? bound.data.message
                                 : "Could not prepare payment. Please try again."
                         );
+                        resetEmbeddedCheckout();
                         return true;
                     }
 
@@ -616,11 +703,14 @@
                     return true;
                 }
 
+                if (displayMode === "embedded") {
+                    resetEmbeddedCheckout();
+                }
                 return true;
             });
 
             return unsubscribe;
-        }, [onCheckoutSuccess, emitResponse]);
+        }, [onCheckoutSuccess, emitResponse, resetEmbeddedCheckout]);
 
         const closePopup = useCallback(() => {
             setPopupData(null);
@@ -670,6 +760,15 @@
                     }),
                     document.body
                 )
+            );
+        }
+
+        if (displayMode === "embedded") {
+            children.push(
+                createElement(ProcessingOverlay, {
+                    key: "processing-overlay",
+                    visible: isProcessing,
+                })
             );
         }
 
