@@ -54,6 +54,8 @@
     const confirmNonce = gatewayData.confirmNonce || "";
     const maxInstallments = gatewayData.maxInstallments || 1;
     const isRtl = !!gatewayData.isRtl;
+    const enableGooglePay = !!gatewayData.enableGooglePay;
+    const enableApplePay = !!gatewayData.enableApplePay;
 
     // Set to true when PayPlus returns a server-side payment error so that the
     // NEXT time the Content component mounts (user switched away and back), a
@@ -283,8 +285,16 @@
             .AddField("contact_country", "[name=country]", ".country-wrapper")
             .AddField("custom_invoice_name", "#invoice-name", "#invoice-name-wrapper")
             .AddField("notes", "[name=notes]", ".notes-wrapper")
-            .SetRecaptcha("#recaptcha")
-            .SetHostedFieldsStyles(
+            .SetRecaptcha("#recaptcha");
+
+        if (enableGooglePay) {
+            hf.SetGooglePay("#googlePayButton");
+        }
+        if (enableApplePay) {
+            hf.SetApplePay("#applePayButton");
+        }
+
+        hf.SetHostedFieldsStyles(
                 "::placeholder {color: #A2ADB5;} " +
                     ".hf-inp-name-cc {font-size:1rem !important;text-align:" + direction + "} " +
                     ".hf-inp-name-cvv {font-size:1rem !important;text-align:" + direction + "} " +
@@ -439,6 +449,10 @@
                                     creditCardLabel
                                 )
                             ),
+                            enableGooglePay &&
+                                createElement("div", { id: "googlePayButton" }),
+                            enableApplePay &&
+                                createElement("div", { id: "applePayButton" }),
                             // Card holder name
                             createElement(
                                 "div",

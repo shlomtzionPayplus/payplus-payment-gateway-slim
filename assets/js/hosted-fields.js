@@ -28,6 +28,8 @@
     var config = payplusHosted;
     var hostedData = config.hostedResponse;
     var isRtl = !!config.isRtl;
+    var enableGooglePay = !!config.enableGooglePay;
+    var enableApplePay = !!config.enableApplePay;
     var direction = isRtl ? 'right' : 'left';
     var monthLabel = isRtl ? 'חודש' : 'Month';
     var yearLabel = isRtl ? 'שנה' : 'Year';
@@ -39,6 +41,9 @@
     var sdkReady = false;
     var amountUpdateRunning = false;
     var amountUpdatePending = false;
+    var regenTimeout = null;        // pending cart-change regen timer
+    var googlePayConfigured = false; // true once .SetGooglePay() is called on the SDK
+    var originalStoreHTML = null;   // snapshot of #payplus-slim-hosted-store before SDK mutates it
     // The SDK is initialized inside the permanent store, never in WC's
     // replaceable payment box. Once initialization settles, the complete DOM
     // can safely move between the store and checkout target.
@@ -119,6 +124,9 @@
             return false;
         }
 
+        // Remove any loading skeleton before the real form arrives.
+        hideSkeleton($target);
+
         if ($iframeHost.length) {
             $target.append($iframeHost);
         } else if (!$target.find('.pp_iframe_h').length) {
@@ -130,8 +138,138 @@
         return $target.find('.pp_iframe_h').length > 0;
     }
 
+    // ─── Loading skeleton helpers ───────────────────────────────────────────────
+
+    var skeletonHeight = 0; // last measured form height
+
+    function skeletonFieldBlock() {
+        return (
+            '<div class="fld-wrapper">' +
+                '<div class="pp-hf-skel-bar pp-hf-skel-label"></div>' +
+                '<div class="pp-hf-skel-bar pp-hf-skel-input"></div>' +
+            '</div>'
+        );
+    }
+
+    function buildSkeletonHtml($stored) {
+        var expirySide = isRtl ? 'right' : 'left';
+        var cvvSide = isRtl ? 'left' : 'right';
+        var showGpay = enableGooglePay;
+        var showInvoice = $stored && $stored.find('#invoice-name-wrapper').length &&
+            $stored.find('#invoice-name-wrapper').is(':visible');
+        var showPhone = $stored && $stored.find('.card-holder-phone-wrapper').length &&
+            $stored.find('.card-holder-phone-wrapper').is(':visible');
+        var showAmount = $stored && $stored.find('#pp-hf-amount-bar').length > 0;
+
+        var html = (
+            '<div class="pp_iframe_h pp-hf-skeleton-wrap">' +
+                '<div id="payment-form">' +
+                    '<div class="hf-main">' +
+                        '<div class="hf-col-4">' +
+                            '<div id="hostedTop">' +
+                                '<div class="pp-hf-skel-bar pp-hf-skel-header"></div>' +
+                            '</div>'
+        );
+
+        if (showGpay) {
+            html += (
+                '<div class="pp-hf-skel-gpay-wrap">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-gpay"></div>' +
+                '</div>'
+            );
+        }
+
+        html += skeletonFieldBlock(); // name
+        html += skeletonFieldBlock(); // ID
+
+        if (showInvoice) {
+            html += skeletonFieldBlock();
+        }
+        if (showPhone) {
+            html += skeletonFieldBlock();
+        }
+
+        html += (
+            '<div class="expiries">' +
+                '<div class="h-fld-wrapper">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-label"></div>' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-input"></div>' +
+                '</div>' +
+                '<div class="expiry-wrapper expireCvvClass ' + expirySide + '">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-expiry"></div>' +
+                '</div>' +
+                '<div id="cvv-fld" class="expireCvvClass ' + cvvSide + '">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-cvv"></div>' +
+                '</div>' +
+            '</div>' +
+            '<div id="payments-wrapper" class="fld-wrapper">' +
+                '<div class="pp-hf-skel-bar pp-hf-skel-label"></div>' +
+                '<div class="pp-hf-skel-bar pp-hf-skel-input"></div>' +
+            '</div>'
+        );
+
+        if (showAmount) {
+            html += (
+                '<div id="pp-hf-amount-bar">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-amount-label"></div>' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-amount-value"></div>' +
+                '</div>'
+            );
+        }
+
+        html += (
+                            '<div id="ppLogo">' +
+                                '<div class="pp-hf-skel-bar pp-hf-skel-logo"></div>' +
+                            '</div>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>'
+        );
+
+        return html;
+    }
+
+    function showSkeleton() {
+        var $target = $('.pp-hf-target');
+        if (!$target.length) return;
+
+        // By the time this is called, moveToStore() has already run, so the
+        // form is in the store — measure it there for a seamless size match.
+        var $stored = $('#payplus-slim-hosted-store').find('.pp_iframe_h');
+        if ($stored.length) {
+            var measured = $stored.outerHeight(true);
+            if (measured > 10) skeletonHeight = measured;
+        }
+        var h = skeletonHeight || 340;
+
+        $target.html(buildSkeletonHtml($stored));
+        $target.find('.pp-hf-skeleton-wrap #payment-form').css('min-height', h + 'px');
+        log('showSkeleton: displayed (' + h + 'px)');
+    }
+
+    function hideSkeleton($container) {
+        var $c = $container || $('.pp-hf-target');
+        $c.find('.pp-hf-skeleton-wrap').remove();
+    }
+
     function isReady() {
         return !!(document.querySelector('#cc') && document.querySelector('#cvv'));
+    }
+
+    function configureWalletButtons(hf) {
+        googlePayConfigured = false;
+
+        if (enableGooglePay && $('#googlePayButton').length) {
+            hf.SetGooglePay('#googlePayButton');
+            googlePayConfigured = true;
+            log('configureWalletButtons: SetGooglePay OK');
+        }
+
+        if (enableApplePay && $('#applePayButton').length) {
+            hf.SetApplePay('#applePayButton');
+            log('configureWalletButtons: SetApplePay OK');
+        }
     }
 
     // ─── Mount / init (runs at most once) ──────────────────────────────────────
@@ -145,15 +283,31 @@
         }
 
         if (sdkInitialized) {
+            // When a cart change requires a full regen (Google Pay amount is
+            // baked into the payment page), skip moveToTarget() entirely so
+            // the form never flickers back in. The form stays in the store
+            // while the skeleton shows immediately in the empty target.
+            if (syncAmount && googlePayConfigured) {
+                log('setupAndMount: googlePayConfigured=true — full regen on cart change (deferred, skeleton up)');
+                // Form is already in the store (moved there by update_checkout
+                // handler). Measure it and show the skeleton right now.
+                showSkeleton();
+                // Debounce: WC session writes happen after the AJAX response,
+                // so wait briefly before fetching new UUIDs.
+                clearTimeout(regenTimeout);
+                regenTimeout = setTimeout(function () {
+                    regenTimeout = null;
+                    handleRegenerate(true);
+                }, 500);
+                return;
+            }
+
             var moved = moveToTarget();
             if (!moved || !fieldsAreWorking()) {
                 log('setupAndMount: mounted fields unavailable (moveToTarget=' + moved + ')');
                 return;
             }
 
-            // Every completed WooCommerce checkout refresh is authoritative.
-            // Sync even when the formatted total text looks unchanged: taxes,
-            // shipping/items, or discounts may have changed independently.
             if (syncAmount) {
                 log('setupAndMount: checkout refreshed; syncing active hosted page');
                 updateHostedAmount();
@@ -173,6 +327,13 @@
 
         log('setupAndMount: first mount — initializing SDK in persistent store');
         sdkInitialized = true;
+
+        // Snapshot the pristine PHP-rendered HTML before the SDK mutates it.
+        // Used by handleRegenerate to reset the store to a clean state.
+        if (!originalStoreHTML) {
+            originalStoreHTML = $('#payplus-slim-hosted-store').html();
+            log('setupAndMount: stored originalStoreHTML (' + (originalStoreHTML ? originalStoreHTML.length : 0) + ' chars)');
+        }
 
         hf = new PayPlusHostedFieldsDom();
 
@@ -214,8 +375,11 @@
         .AddField('contact_country', '[name=country]', '.country-wrapper')
         .AddField('custom_invoice_name', '#invoice-name', '#invoice-name-wrapper')
         .AddField('notes', '[name=notes]', '.notes-wrapper')
-        .SetRecaptcha('#recaptcha')
-        .SetHostedFieldsStyles(
+        .SetRecaptcha('#recaptcha');
+
+        configureWalletButtons(hf);
+
+        hf.SetHostedFieldsStyles(
             '::placeholder {color: #A2ADB5;} ' +
             '.hf-inp-name-cc {font-size:1rem !important;text-align:' + direction + '} ' +
             '.hf-inp-name-cvv {font-size:1rem !important;text-align:' + direction + '} ' +
@@ -249,7 +413,15 @@
             return;
         }
 
-        log('createPaymentPage: attempt ' + attempt + ' — hosted_fields_uuid=' + data.hosted_fields_uuid + ' pruid=' + data.page_request_uid);
+        log('createPaymentPage: attempt ' + attempt +
+            ' — hosted_fields_uuid=' + data.hosted_fields_uuid +
+            ' pruid=' + data.page_request_uid +
+            ' | global hostedData pruid=' + (hostedData && hostedData.page_request_uid) +
+            ' | #googlePayButton exists=' + ($('#googlePayButton').length > 0) +
+            ' children=' + $('#googlePayButton').children().length +
+            ' | #cc exists=' + ($('#cc').length > 0) +
+            ' #cvv exists=' + ($('#cvv').length > 0) +
+            ' hf-type=' + (typeof hf));
 
         try {
             mounting = true;
@@ -263,6 +435,10 @@
             await hf.InitPaymentPage;
             mounting = false;
             sdkReady = true;
+            log('createPaymentPage: InitPaymentPage done — #googlePayButton children=' +
+                $('#googlePayButton').children().length +
+                ' has-iframe=' + ($('#googlePayButton').find('iframe').length > 0) +
+                ' iframe-src=' + ($('#googlePayButton').find('iframe').attr('src') || 'none'));
             if (checkoutUpdating) {
                 log('createPaymentPage: SDK ready; waiting for current checkout refresh to finish');
             } else {
@@ -299,6 +475,16 @@
 
     // ─── Server sync helpers ────────────────────────────────────────────────────
 
+    function updateAmountDisplay(amount) {
+        var $bar = $('#pp-hf-amount-bar');
+        if (!$bar.length) {
+            return;
+        }
+        var $val = $('#pp-hf-amount-value');
+        var symbol = $val.data('currency') || '';
+        $val.text(symbol + parseFloat(amount).toFixed(2));
+    }
+
     function updateHostedAmount() {
         if (amountUpdateRunning) {
             amountUpdatePending = true;
@@ -318,6 +504,7 @@
             if (res && res.success && res.data && typeof res.data.amount !== 'undefined') {
                 // eslint-disable-next-line no-console
                 console.log('[PayPlus Hosted] Hosted page amount updated to: ' + res.data.amount);
+                updateAmountDisplay(res.data.amount);
             }
         }).fail(function () {
             log('updateHostedAmount: request failed; final order sync will retry');
@@ -358,9 +545,17 @@
             log('pp_responseFromServer', detail);
 
             if (detail.errors) {
-                var errMsg = detail.errors[0].message || detail.results.description || 'Payment error';
+                var errMsg = detail.errors[0].message || (detail.results && detail.results.description) || 'Payment error';
                 var errField = detail.errors[0].field || '';
                 var errCode = detail.results ? detail.results.error_code : 0;
+
+                // Errors from the Google Pay or Apple Pay iframe are internal
+                // to the SDK and don't represent a card-form failure — ignore them
+                // so we don't surface a confusing error to the shopper.
+                if (errField === 'google-pay' || errField === 'apple-pay') {
+                    log('pp_responseFromServer: ignoring wallet iframe error (field=' + errField + ')');
+                    return;
+                }
 
                 // block-double-transactions: regenerate the page and re-init
                 if (errMsg === 'block-double-transactions' || errCode === 72) {
@@ -413,98 +608,163 @@
         });
     }
 
-    function handleRegenerate() {
-        log('handleRegenerate: requesting a fresh hosted page');
+    // silent=true suppresses the "Reinitializing…" message; used when a cart
+    // change triggers a regen rather than an SDK error.
+    function handleRegenerate(silent) {
+        log('handleRegenerate: START silent=' + !!silent +
+            ' | old pruid=' + (hostedData && hostedData.page_request_uid) +
+            ' | old uuid=' + (hostedData && hostedData.hosted_fields_uuid));
         stopPaymentProcessing();
-        showFieldError(isRtl ? 'מאתחל שדות תשלום מחדש...' : 'Reinitializing payment fields...');
+        if (!silent) {
+            showFieldError(isRtl ? 'מאתחל שדות תשלום מחדש...' : 'Reinitializing payment fields...');
+        }
 
         regenerateHostedPage().then(function (res) {
+            log('handleRegenerate: server response success=' + !!(res && res.success),
+                res && res.data ? { new_pruid: res.data.page_request_uid, new_uuid: res.data.hosted_fields_uuid } : res);
+
             if (res.success && res.data) {
                 hostedData = res.data;
+                log('handleRegenerate: hostedData updated — new pruid=' + hostedData.page_request_uid +
+                    ' new uuid=' + hostedData.hosted_fields_uuid);
                 sdkReady = false;
                 moveToStore();
+                // Show the skeleton if not already up (setupAndMount shows it
+                // immediately on cart change; this is a safety net for regen
+                // paths triggered by SDK errors rather than cart changes).
+                if (!$('.pp-hf-skeleton-wrap').length) {
+                    showSkeleton();
+                }
 
-                // Deliberately force fresh iframes for the new page/UUIDs —
-                // this only happens on explicit error recovery, not on every
-                // checkout update, so recreating these elements is safe here.
-                var $ccWrapper = $('#cc-wrapper');
-                if ($ccWrapper.length) {
-                    $ccWrapper.html('<span id="cc" class="form-control fld-frame" data-hosted-fields-identifier="cc"></span>');
-                }
-                var $cvvWrapper = $('#cvv-wrapper');
-                if ($cvvWrapper.length) {
-                    $cvvWrapper.html('<span id="cvv" class="fld-frame" data-hosted-fields-identifier="main-form"></span>');
-                }
-                var $expiryFull = $('.expiry-wrapper-full');
-                if ($expiryFull.length) {
-                    $expiryFull.html('<span id="expiry" class="fld-frame"></span>');
-                }
-                var $expirySep = $('.expiry-wrapper');
-                if ($expirySep.length) {
-                    if (isRtl) {
-                        $expirySep.html('<span id="expirym" class="fld-frame"></span><span class="seperator"> / </span><span id="expiryy" class="fld-frame"></span>');
-                    } else {
-                        $expirySep.html('<span id="expiryy" class="fld-frame"></span><span class="seperator"> / </span><span id="expirym" class="fld-frame"></span>');
+                // Restore the store to its pristine PHP-rendered state so the
+                // SDK always receives clean spans — not the iframes it injected
+                // during the previous InitPaymentPage. This is the only reliable
+                // way to reset: the SDK fully replaces/removes spans with iframes
+                // and may also rewrite wrapper structures we can't predict.
+                var $store = $('#payplus-slim-hosted-store');
+                if (originalStoreHTML) {
+                    $store.html(originalStoreHTML);
+                    log('handleRegenerate: store restored to original clean HTML');
+                } else {
+                    // Fallback (should never happen): manual span restore.
+                    log('handleRegenerate: originalStoreHTML missing — manual restore');
+                    if (!$('#cc').length) {
+                        var $ccw = $('#cc-wrapper');
+                        if ($ccw.length) $ccw.html('<span id="cc" class="form-control fld-frame" data-hosted-fields-identifier="cc"></span>');
+                    }
+                    if (!$('#cvv').length) {
+                        var $cvvw = $('#cvv-wrapper');
+                        if ($cvvw.length) $cvvw.html('<span id="cvv" class="fld-frame" data-hosted-fields-identifier="main-form"></span>');
+                    }
+                    if (!$('#expiry').length) {
+                        var $ef = $('.expiry-wrapper-full');
+                        if ($ef.length) $ef.last().html('<span id="expiry" class="fld-frame"></span>');
+                    }
+                    if (!$('#expiryy').length || !$('#expirym').length) {
+                        var $es = $('.expiry-wrapper');
+                        if ($es.length) {
+                            $es.last().html(isRtl
+                                ? '<span id="expirym" class="fld-frame"></span><span class="seperator"> / </span><span id="expiryy" class="fld-frame"></span>'
+                                : '<span id="expiryy" class="fld-frame"></span><span class="seperator"> / </span><span id="expirym" class="fld-frame"></span>');
+                        }
                     }
                 }
 
-                hf = new PayPlusHostedFieldsDom();
+                // Update the amount display to match the cart total that
+                // the regenerated payment page was created with. The snapshot
+                // HTML carries the initial total; the regenerated page has the
+                // current amount (returned by the server in hostedData.amount).
+                if (hostedData.amount) {
+                    updateAmountDisplay(hostedData.amount);
+                }
 
-                hf.SetMainFields({
-                    cc: {
-                        elmSelector: '#cc',
-                        wrapperElmSelector: '#cc-wrapper',
-                        config: { placeholder: '1234 1234 1234 1234' }
-                    },
-                    expiryy: {
-                        elmSelector: '#expiryy',
-                        wrapperElmSelector: '.expiry-wrapper'
-                    },
-                    expirym: {
-                        elmSelector: '#expirym',
-                        wrapperElmSelector: '.expiry-wrapper'
-                    },
-                    expiry: {
-                        elmSelector: '#expiry',
-                        wrapperElmSelector: '.expiry-wrapper-full',
-                        config: { placeholder: expiryPlaceholder }
-                    },
-                    cvv: {
-                        elmSelector: '#cvv',
-                        wrapperElmSelector: '#cvv-wrapper',
-                        config: { placeholder: 'CVV' }
-                    }
-                })
-                .AddField('card_holder_id', '#id-number', '#id-number-wrapper')
-                .AddField('payments', '#payments', '#payments-wrapper')
-                .AddField('card_holder_name', '#card-holder-name', '#card-holder-name-wrapper')
-                .AddField('card_holder_phone', '.card-holder-phone', '.card-holder-phone-wrapper')
-                .AddField('card_holder_phone_prefix', '.card-holder-phone-prefix', '.card-holder-phone-prefix-wrapper')
-                .AddField('customer_name', '[name=customer_name]', '.customer_name-wrapper')
-                .AddField('vat_number', '[name=customer_id]', '.customer_id-wrapper')
-                .AddField('phone', '[name=phone]', '.phone-wrapper')
-                .AddField('email', '[name=email]', '.email-wrapper')
-                .AddField('contact_address', '[name=address]', '.address-wrapper')
-                .AddField('contact_country', '[name=country]', '.country-wrapper')
-                .AddField('custom_invoice_name', '#invoice-name', '#invoice-name-wrapper')
-                .AddField('notes', '[name=notes]', '.notes-wrapper')
-                .SetRecaptcha('#recaptcha')
-                .SetHostedFieldsStyles(
-                    '::placeholder {color: #A2ADB5;} ' +
-                    '.hf-inp-name-cc {font-size:1rem !important;text-align:' + direction + '} ' +
-                    '.hf-inp-name-cvv {font-size:1rem !important;text-align:' + direction + '} ' +
-                    '.hf-inp-name-expiry {text-align:' + direction + ';font-size:1rem}'
-                );
+                log('handleRegenerate: DOM ready — #cc=' + $('#cc').length +
+                    ' #cvv=' + $('#cvv').length +
+                    ' #googlePayButton=' + $('#googlePayButton').length);
 
-                bindSdkEvents();
-                mountInProgress = createPaymentPage(hostedData);
+                try {
+                    hf = new PayPlusHostedFieldsDom();
+                    log('handleRegenerate: new PayPlusHostedFieldsDom created');
 
-                $('#pp-hf-error').fadeOut();
+                    hf.SetMainFields({
+                        cc: {
+                            elmSelector: '#cc',
+                            wrapperElmSelector: '#cc-wrapper',
+                            config: { placeholder: '1234 1234 1234 1234' }
+                        },
+                        expiryy: {
+                            elmSelector: '#expiryy',
+                            wrapperElmSelector: '.expiry-wrapper'
+                        },
+                        expirym: {
+                            elmSelector: '#expirym',
+                            wrapperElmSelector: '.expiry-wrapper'
+                        },
+                        expiry: {
+                            elmSelector: '#expiry',
+                            wrapperElmSelector: '.expiry-wrapper-full',
+                            config: { placeholder: expiryPlaceholder }
+                        },
+                        cvv: {
+                            elmSelector: '#cvv',
+                            wrapperElmSelector: '#cvv-wrapper',
+                            config: { placeholder: 'CVV' }
+                        }
+                    });
+                    log('handleRegenerate: SetMainFields OK');
+
+                    hf.AddField('card_holder_id', '#id-number', '#id-number-wrapper')
+                    .AddField('payments', '#payments', '#payments-wrapper')
+                    .AddField('card_holder_name', '#card-holder-name', '#card-holder-name-wrapper')
+                    .AddField('card_holder_phone', '.card-holder-phone', '.card-holder-phone-wrapper')
+                    .AddField('card_holder_phone_prefix', '.card-holder-phone-prefix', '.card-holder-phone-prefix-wrapper')
+                    .AddField('customer_name', '[name=customer_name]', '.customer_name-wrapper')
+                    .AddField('vat_number', '[name=customer_id]', '.customer_id-wrapper')
+                    .AddField('phone', '[name=phone]', '.phone-wrapper')
+                    .AddField('email', '[name=email]', '.email-wrapper')
+                    .AddField('contact_address', '[name=address]', '.address-wrapper')
+                    .AddField('contact_country', '[name=country]', '.country-wrapper')
+                    .AddField('custom_invoice_name', '#invoice-name', '#invoice-name-wrapper')
+                    .AddField('notes', '[name=notes]', '.notes-wrapper');
+                    log('handleRegenerate: AddFields OK');
+
+                    hf.SetRecaptcha('#recaptcha');
+                    log('handleRegenerate: SetRecaptcha OK');
+
+                    configureWalletButtons(hf);
+
+                    hf.SetHostedFieldsStyles(
+                        '::placeholder {color: #A2ADB5;} ' +
+                        '.hf-inp-name-cc {font-size:1rem !important;text-align:' + direction + '} ' +
+                        '.hf-inp-name-cvv {font-size:1rem !important;text-align:' + direction + '} ' +
+                        '.hf-inp-name-expiry {text-align:' + direction + ';font-size:1rem}'
+                    );
+                    log('handleRegenerate: SetHostedFieldsStyles OK');
+
+                    bindSdkEvents();
+                    log('handleRegenerate: calling createPaymentPage with pruid=' + hostedData.page_request_uid +
+                        ' uuid=' + hostedData.hosted_fields_uuid);
+                    mountInProgress = createPaymentPage(hostedData);
+                    mountInProgress && mountInProgress.then && mountInProgress.then(function () {
+                        var $gpBtn = $('#googlePayButton');
+                        log('handleRegenerate: createPaymentPage resolved — #googlePayButton children=' + $gpBtn.children().length +
+                            ' has-iframe=' + ($gpBtn.find('iframe').length > 0));
+                    });
+
+                    $('#pp-hf-error').fadeOut();
+                } catch (sdkErr) {
+                    log('handleRegenerate: SDK rebuild threw — ' + (sdkErr && sdkErr.message), sdkErr);
+                    hideSkeleton();
+                    stopPaymentProcessing();
+                    showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
+                }
             } else {
+                hideSkeleton();
                 stopPaymentProcessing();
                 showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
             }
         }).fail(function () {
+            hideSkeleton();
             stopPaymentProcessing();
             showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
         });

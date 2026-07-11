@@ -151,6 +151,9 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
                 $data['confirmNonce']     = wp_create_nonce('payplus_slim_hosted_confirm');
                 $data['maxInstallments']  = (int) ($this->settings['max_installments'] ?? 1);
                 $data['isRtl']            = is_rtl();
+                $data['enableGooglePay']  = ($this->settings['embedded_enable_google_pay'] ?? 'no') === 'yes';
+                $data['enableApplePay']   = ($this->settings['embedded_enable_apple_pay'] ?? 'no') === 'yes';
+                $data['showHostedAmount'] = ($this->settings['show_hosted_amount'] ?? 'yes') === 'yes';
             }
         }
 

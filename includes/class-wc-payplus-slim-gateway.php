@@ -19,6 +19,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $auto_load_apple_pay_script;
     private bool $google_pay_button_enabled;
     private bool $google_pay_floating_button_enabled;
+    private bool $show_hosted_amount;
+    private bool $embedded_google_pay_enabled;
+    private bool $embedded_apple_pay_enabled;
 
     public function __construct()
     {
@@ -48,6 +51,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->auto_load_apple_pay_script = $this->get_option('auto_load_apple_pay_script', 'yes') === 'yes';
         $this->google_pay_button_enabled = $this->get_option('enable_google_pay_button', 'no') === 'yes';
         $this->google_pay_floating_button_enabled = $this->get_option('enable_google_pay_floating_button', 'yes') === 'yes';
+        $this->show_hosted_amount = $this->get_option('show_hosted_amount', 'yes') === 'yes';
+        $this->embedded_google_pay_enabled = $this->get_option('embedded_enable_google_pay', 'no') === 'yes';
+        $this->embedded_apple_pay_enabled = $this->get_option('embedded_enable_apple_pay', 'no') === 'yes';
 
         if ($this->display_mode === 'embedded') {
             $this->has_fields = true;
@@ -79,7 +85,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $this->id                 = 'payplus-slim';
         $this->method_title       = __('PayPlus Slim', 'payplus-payment-gateway-slim');
-        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or hosted fields.', 'payplus-payment-gateway-slim');
+        $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or PayPlus Embedded.', 'payplus-payment-gateway-slim');
     }
 
     protected function is_primary_gateway(): bool
@@ -143,7 +149,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'inline_iframe'  => __('Payment page iFrame — same checkout page', 'payplus-payment-gateway-slim'),
                     'iframe_page'    => __('Payment page iFrame — next page', 'payplus-payment-gateway-slim'),
                     'popup_iframe'   => __('Payment page popup iFrame', 'payplus-payment-gateway-slim'),
-                    'embedded'       => __('PayPlus Embedded (hosted fields)', 'payplus-payment-gateway-slim'),
+                    'embedded'       => __('PayPlus Embedded', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'redirect',
             ],
@@ -158,13 +164,50 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'hide_other_charge_methods' => [
                 'title'       => __('Hide Other Payment Methods On Payment Page', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded hosted fields.', 'payplus-payment-gateway-slim'),
+                'description' => __('Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'options'     => [
                     'no'  => __('No — show all available payment methods', 'payplus-payment-gateway-slim'),
                     'yes' => __('Yes — show only credit card', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
+            ],
+            'embedded_section' => [
+                'title'       => __('PayPlus Embedded', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Settings for the PayPlus Embedded checkout form.', 'payplus-payment-gateway-slim'),
+            ],
+            'show_hosted_amount' => [
+                'title'       => __('Show Amount in Embedded Form', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Display the current order total inside the PayPlus Embedded form', 'payplus-payment-gateway-slim'),
+                'description' => __('Shows a live amount indicator above the "Powered by PayPlus" footer. The amount updates automatically when the cart changes.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
+            ],
+            'max_installments' => [
+                'title'       => __('Max Installments', 'payplus-payment-gateway-slim'),
+                'type'        => 'number',
+                'description' => __('Maximum installments for PayPlus Embedded. Set to 1 to hide the dropdown.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 1,
+                'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
+            ],
+            'embedded_enable_google_pay' => [
+                'title'       => __('Google Pay Button', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Google Pay inside PayPlus Embedded', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds the Google Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+            ],
+            'embedded_enable_apple_pay' => [
+                'title'       => __('Apple Pay Button', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Apple Pay inside PayPlus Embedded', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds the Apple Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
             ],
             'enable_google_pay_button' => [
                 'title'       => __('Google Pay Payment-Page Button', 'payplus-payment-gateway-slim'),
@@ -189,14 +232,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
-            ],
-            'max_installments' => [
-                'title'       => __('Max Installments', 'payplus-payment-gateway-slim'),
-                'type'        => 'number',
-                'description' => __('Maximum installments for embedded mode. Set to 1 to hide the dropdown.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'default'     => 1,
-                'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
             ],
             'api_test_mode' => [
                 'title'   => __('Environment', 'payplus-payment-gateway-slim'),
@@ -458,6 +493,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'confirmNonce'     => wp_create_nonce('payplus_slim_hosted_confirm'),
             'maxInstallments'  => $this->max_installments,
             'isRtl'            => is_rtl(),
+            'enableGooglePay'  => $this->embedded_google_pay_enabled,
+            'enableApplePay'   => $this->embedded_apple_pay_enabled,
+            'showHostedAmount' => $this->show_hosted_amount,
         ]);
     }
 
@@ -512,7 +550,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $this->debug_log('render_hosted_fields_store: rendering persistent fields container (once per page load)');
 
-        $max_installments = $this->max_installments;
+        $max_installments            = $this->max_installments;
+        $show_amount                 = $this->show_hosted_amount;
+        $embedded_google_pay_enabled = $this->embedded_google_pay_enabled;
+        $embedded_apple_pay_enabled  = $this->embedded_apple_pay_enabled;
+        $cart_total                  = WC()->cart ? WC()->cart->get_total('') : '';
+        $currency_symbol             = get_woocommerce_currency_symbol();
         // Keep the initial markup rendered but far off-screen. display:none can
         // prevent third-party iframe SDKs from calculating/initializing fields;
         // this stable off-screen container lets PayPlus finish mounting before
@@ -1494,10 +1537,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_send_json_error(['message' => $hosted_data->get_error_message()], 500);
         }
 
+        $cart_total = WC()->cart ? WC()->cart->get_total('') : 0;
+
         wp_send_json_success([
             'hosted_fields_uuid' => $hosted_data['hosted_fields_uuid'],
             'page_request_uid'   => $hosted_data['page_request_uid'],
             'origin'             => $hosted_data['origin'],
+            'amount'             => $cart_total,
         ]);
     }
 
