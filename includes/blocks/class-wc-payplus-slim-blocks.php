@@ -79,15 +79,13 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
         );
 
-        if (in_array($display_mode, ['popup_iframe', 'inline_iframe', 'iframe_page'], true)) {
-            wp_register_style(
-                'payplus-slim-blocks-style',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
-                [],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
-            );
-            wp_enqueue_style('payplus-slim-blocks-style');
-        }
+        wp_register_style(
+            'payplus-slim-blocks-style',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+        );
+        wp_enqueue_style('payplus-slim-blocks-style');
 
         return [$handle];
     }
@@ -107,6 +105,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'creditCardLabel' => __('Credit card', 'payplus-payment-gateway-slim'),
             'poweredByLabel'  => __('Powered by', 'payplus-payment-gateway-slim'),
             'payplusLogoUrl'  => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png',
+            'icon'            => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg',
         ];
 
         if ($display_mode === 'embedded') {
@@ -301,7 +300,7 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'iframeHeight'     => (int) ($this->settings['iframe_height'] ?? 600),
             'ajaxUrl'          => admin_url('admin-ajax.php'),
             'pollNonce'        => wp_create_nonce('payplus_slim_poll'),
-            'googlePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-pay.svg',
+            'googlePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
         ];
     }
 

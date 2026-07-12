@@ -76,63 +76,72 @@
     max-width: 700px;
 }
 
+li.payment_method_payplus-slim > label img,
+.payplus-slim-method-label img,
+.payplus-slim-method-icon {
+    display: inline-block;
+    float: none;
+    height: 32px;
+    margin: 0;
+    max-height: 32px;
+    max-width: 64px;
+    object-fit: contain;
+    padding: 0;
+    vertical-align: middle;
+    width: auto;
+}
+
+.payplus-slim-method-label {
+    align-items: center;
+    display: inline-flex;
+    gap: 0.5rem;
+}
+
 li.payment_method_payplus-slim-google-pay > input + label,
 .payplus-slim-google-pay-label {
     align-items: center;
-    background: #000;
-    border: 1px solid #000;
-    border-radius: 4px;
-    box-sizing: border-box;
-    color: #fff;
     display: inline-flex;
     font-weight: 600;
-    gap: 0.55rem;
-    justify-content: center;
-    min-height: 44px;
-    padding: 0.55rem 1rem;
-}
-
-li.payment_method_payplus-slim-google-pay > input:focus + label {
-    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1a73e8;
+    gap: 0.5rem;
 }
 
 li.payment_method_payplus-slim-google-pay > input + label img,
-.payplus-slim-google-pay-label img {
-    background: #fff;
-    border-radius: 3px;
+.payplus-slim-google-pay-label img,
+.payment_method_payplus-slim-google-pay img {
+    background: transparent;
+    border-radius: 0;
     float: none;
     height: 28px;
     margin: 0;
     max-height: 28px;
-    max-width: 72px;
-    padding: 1px 4px;
-    width: auto;
+    max-width: 28px;
+    padding: 0;
+    width: 28px;
 }
 
 .payplus-slim-google-pay-floating {
     align-items: center;
     background: #000;
-    border: 1px solid #000;
-    border-radius: 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    border: 2px solid #000;
+    border-radius: 50%;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     color: #fff;
     cursor: pointer;
     display: inline-flex;
-    font-size: 15px;
-    font-weight: 600;
-    gap: 0.6rem;
+    height: 56px;
     inset-inline-end: 20px;
     justify-content: center;
-    min-height: 48px;
-    padding: 0.6rem 1rem;
+    padding: 0;
     position: fixed;
     top: 120px;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition: opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    width: 56px;
     z-index: 99998;
 }
 
 .payplus-slim-google-pay-floating:hover {
-    transform: translateY(-1px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    transform: translateY(-1px) scale(1.03);
 }
 
 .payplus-slim-google-pay-floating:focus-visible {
@@ -147,11 +156,12 @@ li.payment_method_payplus-slim-google-pay > input + label img,
 }
 
 .payplus-slim-google-pay-floating img {
-    background: #fff;
-    border-radius: 3px;
+    background: transparent;
+    border-radius: 0;
+    display: block;
     height: 28px;
-    padding: 1px 4px;
-    width: auto;
+    padding: 0;
+    width: 28px;
 }
 
 @keyframes ppSlimFadeIn {
@@ -180,8 +190,14 @@ li.payment_method_payplus-slim-google-pay > input + label img,
     }
 
     .payplus-slim-google-pay-floating {
-        inset-inline: 12px;
+        height: 52px;
+        inset-inline-end: 12px;
         top: 88px;
-        width: calc(100% - 24px);
+        width: 52px;
+    }
+
+    .payplus-slim-google-pay-floating img {
+        height: 26px;
+        width: 26px;
     }
 }

@@ -85,8 +85,49 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     protected function configure_gateway_identity(): void
     {
         $this->id                 = 'payplus-slim';
+        $this->icon               = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg';
         $this->method_title       = __('PayPlus Slim', 'payplus-payment-gateway-slim');
         $this->method_description = __('Slim PayPlus gateway — redirect, iframe, popup, or PayPlus Embedded.', 'payplus-payment-gateway-slim');
+    }
+
+    /**
+     * Settings screen header with the PayPlus logo (same mark as the classic plugin).
+     */
+    public function admin_options(): void
+    {
+        $logo_url = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg';
+        ?>
+        <h2 class="payplus-slim-settings-title">
+            <img
+                class="payplus-slim-settings-logo"
+                src="<?php echo esc_url($logo_url); ?>"
+                alt="<?php echo esc_attr__('PayPlus', 'payplus-payment-gateway-slim'); ?>"
+            />
+            <?php echo esc_html($this->get_method_title()); ?>
+            <?php
+            /* translators: %s: plugin version */
+            echo esc_html(sprintf('(%s)', PAYPLUS_SLIM_VERSION));
+            ?>
+        </h2>
+        <?php echo wp_kses_post(wpautop($this->get_method_description())); ?>
+        <p>
+            <?php
+            echo wp_kses(
+                __('For more information about PayPlus visit <a href="https://www.payplus.co.il/wordpress" target="_blank" rel="noopener noreferrer">www.payplus.co.il/wordpress</a>', 'payplus-payment-gateway-slim'),
+                [
+                    'a' => [
+                        'href'   => [],
+                        'target' => [],
+                        'rel'    => [],
+                    ],
+                ]
+            );
+            ?>
+        </p>
+        <table class="form-table">
+            <?php $this->generate_settings_html(); ?>
+        </table>
+        <?php
     }
 
     protected function is_primary_gateway(): bool
@@ -122,6 +163,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     public function init_form_fields(): void
     {
         $this->form_fields = [
+            'general_section' => [
+                'title'       => __('General', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Basic checkout display for the PayPlus Slim payment method.', 'payplus-payment-gateway-slim'),
+            ],
             'enabled' => [
                 'title'   => __('Enable/Disable', 'payplus-payment-gateway-slim'),
                 'type'    => 'checkbox',
@@ -140,6 +186,20 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'type'    => 'textarea',
                 'default' => __('Pay securely via PayPlus.', 'payplus-payment-gateway-slim'),
             ],
+            'enable_dedicated_admin_menus' => [
+                'title'       => __('Dedicated Admin Menus', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
+            ],
+
+            'display_section' => [
+                'title'       => __('Display Mode', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Choose how customers see the PayPlus payment experience at checkout.', 'payplus-payment-gateway-slim'),
+            ],
             'display_mode' => [
                 'title'       => __('Display Mode', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
@@ -153,6 +213,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'embedded'       => __('PayPlus Embedded', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'redirect',
+                'class'   => 'payplus-slim-display-mode',
             ],
             'iframe_height' => [
                 'title'       => __('iFrame Height (px)', 'payplus-payment-gateway-slim'),
@@ -161,6 +222,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'desc_tip'    => true,
                 'default'     => 600,
                 'custom_attributes' => ['min' => '300', 'max' => '1200', 'step' => '50'],
+                'class'       => 'payplus-slim-field-iframe',
             ],
             'hide_other_charge_methods' => [
                 'title'       => __('Hide Other Payment Methods On Payment Page', 'payplus-payment-gateway-slim'),
@@ -172,11 +234,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'yes' => __('Yes — show only credit card', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
+                'class'   => 'payplus-slim-field-payment-page',
             ],
+
             'embedded_section' => [
                 'title'       => __('PayPlus Embedded', 'payplus-payment-gateway-slim'),
                 'type'        => 'title',
-                'description' => __('Settings for the PayPlus Embedded checkout form.', 'payplus-payment-gateway-slim'),
+                'description' => '<span class="payplus-slim-section-embedded" hidden></span>'
+                    . esc_html__('Settings for the PayPlus Embedded checkout form. Shown only when Display Mode is PayPlus Embedded.', 'payplus-payment-gateway-slim'),
             ],
             'show_hosted_amount' => [
                 'title'       => __('Show Amount in Embedded Form', 'payplus-payment-gateway-slim'),
@@ -185,6 +250,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Shows a live amount indicator above the "Powered by PayPlus" footer. The amount updates automatically when the cart changes.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
+                'class'       => 'payplus-slim-field-embedded',
             ],
             'max_installments' => [
                 'title'       => __('Max Installments', 'payplus-payment-gateway-slim'),
@@ -193,6 +259,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'desc_tip'    => true,
                 'default'     => 1,
                 'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
+                'class'       => 'payplus-slim-field-embedded',
             ],
             'embedded_enable_google_pay' => [
                 'title'       => __('Google Pay Button', 'payplus-payment-gateway-slim'),
@@ -201,6 +268,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Adds the Google Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'no',
+                'class'       => 'payplus-slim-field-embedded',
             ],
             'embedded_enable_apple_pay' => [
                 'title'       => __('Apple Pay Button', 'payplus-payment-gateway-slim'),
@@ -209,6 +277,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Adds the Apple Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'no',
+                'class'       => 'payplus-slim-field-embedded',
+            ],
+
+            'wallets_section' => [
+                'title'       => __('Google Pay & Apple Pay', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Separate checkout options and payment-page wallet helpers (not the buttons inside PayPlus Embedded).', 'payplus-payment-gateway-slim'),
             ],
             'enable_google_pay_button' => [
                 'title'       => __('Google Pay Payment-Page Button', 'payplus-payment-gateway-slim'),
@@ -233,6 +308,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
+                'class'       => 'payplus-slim-field-iframe',
+            ],
+
+            'api_section' => [
+                'title'       => __('API Credentials', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Production and sandbox credentials from your PayPlus account.', 'payplus-payment-gateway-slim'),
             ],
             'api_test_mode' => [
                 'title'   => __('Environment', 'payplus-payment-gateway-slim'),
@@ -287,6 +369,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'default'     => '',
                 'desc_tip'    => true,
             ],
+
+            'orders_section' => [
+                'title'       => __('Orders & Transactions', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('How successful payments and VAT data are handled.', 'payplus-payment-gateway-slim'),
+            ],
             'transaction_type' => [
                 'title'   => __('Transaction Type', 'payplus-payment-gateway-slim'),
                 'type'    => 'select',
@@ -318,6 +406,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 ],
                 'default' => 'processing',
             ],
+
+            'logging_section' => [
+                'title'       => __('Logging', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Debug payment and callback traffic in WooCommerce status logs.', 'payplus-payment-gateway-slim'),
+            ],
             'logging' => [
                 'title'       => __('Enable Logging', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
@@ -337,6 +431,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
+        wp_enqueue_style(
+            'payplus-slim-checkout',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+        );
+
         $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
         $google_payment_page_enabled = $this->google_pay_button_enabled && $google_pay_available;
         if (
@@ -345,12 +446,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             && !is_order_received_page()
             && !is_wc_endpoint_url('order-pay')
         ) {
-            wp_enqueue_style(
-                'payplus-slim-checkout',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
-                [],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
-            );
             wp_enqueue_script(
                 'payplus-slim-google-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.js',
@@ -363,7 +458,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplusSlimGooglePayFloating',
                 [
                     'gatewayId' => 'payplus-slim-google-pay',
-                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-pay.svg',
+                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
                     'label'     => __('Pay with Google Pay', 'payplus-payment-gateway-slim'),
                 ]
             );
@@ -413,13 +508,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if (!$uses_payment_page_iframe && !$google_payment_page_enabled) {
             return;
         }
-
-        wp_enqueue_style(
-            'payplus-slim-checkout',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
-            [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
-        );
 
         if (!$uses_payment_page_iframe) {
             return;

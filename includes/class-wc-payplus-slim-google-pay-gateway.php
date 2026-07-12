@@ -11,7 +11,7 @@ class WC_PayPlus_Slim_Google_Pay_Gateway extends WC_PayPlus_Slim_Gateway
     protected function configure_gateway_identity(): void
     {
         $this->id                 = 'payplus-slim-google-pay';
-        $this->icon               = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-pay.svg';
+        $this->icon               = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg';
         $this->method_title       = __('PayPlus Slim — Google Pay', 'payplus-payment-gateway-slim');
         $this->method_description = __('Google Pay through the configured PayPlus payment page.', 'payplus-payment-gateway-slim');
     }
@@ -67,8 +67,16 @@ class WC_PayPlus_Slim_Google_Pay_Gateway extends WC_PayPlus_Slim_Gateway
     public function admin_options(): void
     {
         $settings_url = admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
+        $logo_url     = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg';
         ?>
-        <h2><?php esc_html_e('PayPlus Slim — Google Pay', 'payplus-payment-gateway-slim'); ?></h2>
+        <h2 class="payplus-slim-settings-title">
+            <img
+                class="payplus-slim-settings-logo payplus-slim-settings-logo--google"
+                src="<?php echo esc_url($logo_url); ?>"
+                alt="<?php echo esc_attr__('Google Pay', 'payplus-payment-gateway-slim'); ?>"
+            />
+            <?php esc_html_e('PayPlus Slim — Google Pay', 'payplus-payment-gateway-slim'); ?>
+        </h2>
         <p>
             <?php esc_html_e('This payment option uses the main PayPlus Slim credentials and payment-page settings.', 'payplus-payment-gateway-slim'); ?>
             <a href="<?php echo esc_url($settings_url); ?>">

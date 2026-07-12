@@ -1,0 +1,37 @@
+.payplus-slim-settings-title {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+.payplus-slim-settings-logo {
+    display: inline-block;
+    height: 32px;
+    max-width: 120px;
+    object-fit: contain;
+    vertical-align: middle;
+    width: auto;
+}
+
+.payplus-slim-settings-logo--google {
+    height: 28px;
+    max-width: 28px;
+}
+
+.woocommerce table.form-table th.titledesc h3,
+.woocommerce table.form-table .titledesc {
+    font-size: 1.1em;
+}
+
+.woocommerce_page_wc-settings table.form-table tr:has(th.titledesc[colspan="2"]) th.titledesc {
+    padding-top: 1.75em;
+}
+
+/* Match description textarea width to the other gateway settings inputs. */
+.woocommerce_page_wc-settings #woocommerce_payplus-slim_description,
+.woocommerce_page_wc-settings table.form-table textarea#woocommerce_payplus-slim_description {
+    box-sizing: border-box;
+    max-width: 100%;
+    width: 400px;
+}

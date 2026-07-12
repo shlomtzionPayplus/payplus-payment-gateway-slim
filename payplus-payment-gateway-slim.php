@@ -38,11 +38,43 @@ add_action('plugins_loaded', function () {
 
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay-gateway.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-menus.php';
 
     add_filter('woocommerce_payment_gateways', function (array $gateways): array {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
         $gateways[] = 'WC_PayPlus_Slim_Google_Pay_Gateway';
         return $gateways;
+    });
+
+    WC_PayPlus_Slim_Admin_Menus::init();
+
+    add_action('admin_enqueue_scripts', function (string $hook): void {
+        if ($hook !== 'woocommerce_page_wc-settings') {
+            return;
+        }
+
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        $section = isset($_GET['section']) ? sanitize_text_field(wp_unslash($_GET['section'])) : '';
+        if (!in_array($section, ['payplus-slim', 'payplus-slim-google-pay'], true)) {
+            return;
+        }
+
+        wp_enqueue_style(
+            'payplus-slim-admin-settings',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/admin-settings.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/admin-settings.css')
+        );
+
+        if ($section === 'payplus-slim') {
+            wp_enqueue_script(
+                'payplus-slim-admin-settings',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/admin-settings.js',
+                ['jquery'],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/admin-settings.js'),
+                true
+            );
+        }
     });
 
     // Enqueue checkout assets for configured iframe/hosted-fields modes.

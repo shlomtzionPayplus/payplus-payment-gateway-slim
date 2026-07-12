@@ -1170,7 +1170,20 @@
         return createElement(Fragment, null, ...children);
     };
 
-    const Label = () => title;
+    const Label = () =>
+        createElement(
+            "span",
+            { className: "payplus-slim-method-label" },
+            gatewayData.icon
+                ? createElement("img", {
+                      src: gatewayData.icon,
+                      alt: "",
+                      "aria-hidden": "true",
+                      className: "payplus-slim-method-icon",
+                  })
+                : null,
+            createElement("span", null, title)
+        );
 
     registerPaymentMethod({
         name: "payplus-slim",

@@ -28,10 +28,6 @@
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
 
-    const text = document.createElement("span");
-    text.textContent = config.label;
-    button.appendChild(text);
-
     const resetButton = () => {
         button.disabled = false;
         button.classList.remove("is-processing");
