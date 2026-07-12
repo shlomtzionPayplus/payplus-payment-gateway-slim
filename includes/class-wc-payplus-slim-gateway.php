@@ -2232,10 +2232,51 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     private function complete_order(WC_Order $order, object $data, string $trigger = 'unknown'): void
     {
-        $type   = $data->type ?? '';
-        $number = $data->number ?? '';
+        $type          = $data->type ?? '';
+        $number        = $data->number ?? '';
         $status_before = $order->get_status();
-        $log_source = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
+        $log_source    = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
+        $order_id      = $order->get_id();
+
+        // WooCommerce PayPal pattern: never complete an already-paid order.
+        // Stripe pattern: take a short-lived lock so concurrent return + callback
+        // cannot both pass the status check during the IPN round-trip.
+        if ($this->lock_order_payment($order_id)) {
+            $this->log_to_source(
+                $log_source,
+                sprintf(
+                    'Order completion skipped | trigger=%1$s | reason=payment_locked | status=%2$s',
+                    $trigger,
+                    $status_before
+                ),
+                'notice',
+                $order_id
+            );
+            return;
+        }
+
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            $this->unlock_order_payment($order_id);
+            return;
+        }
+
+        if ($this->order_is_paid($order)) {
+            $this->log_to_source(
+                $log_source,
+                sprintf(
+                    'Order completion skipped | trigger=%1$s | reason=already_paid | status=%2$s',
+                    $trigger,
+                    $order->get_status()
+                ),
+                'notice',
+                $order_id
+            );
+            $this->unlock_order_payment($order_id);
+            return;
+        }
+
+        $status_before = $order->get_status();
 
         if ($type === 'Approval') {
             $order->update_status('on-hold', __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number);
@@ -2246,6 +2287,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $order->save();
+        $this->unlock_order_payment($order_id);
 
         $this->log_to_source(
             $log_source,
@@ -2258,13 +2300,51 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $order->get_status()
             ),
             'info',
-            $order->get_id()
+            $order_id
         );
+    }
+
+    /**
+     * Whether the order is already in a paid WooCommerce status.
+     * Matches core PayPal: wc_get_is_paid_statuses() (processing / completed by default).
+     */
+    private function order_is_paid(WC_Order $order): bool
+    {
+        return $order->has_status(wc_get_is_paid_statuses());
     }
 
     private function order_is_finalized(WC_Order $order): bool
     {
-        return in_array($order->get_status(), ['processing', 'completed'], true);
+        return $this->order_is_paid($order);
+    }
+
+    /**
+     * Acquire a short-lived payment lock for concurrent return + callback.
+     * Same idea as WooCommerce Stripe's lock_order_payment().
+     * Uses add_option() so acquisition is atomic at the database level.
+     *
+     * @return bool True if the order is already locked (caller must abort).
+     */
+    private function lock_order_payment(int $order_id): bool
+    {
+        $option = 'payplus_slim_paying_' . $order_id;
+
+        // add_option returns false when the row already exists — atomic under MySQL.
+        if (!add_option($option, time(), '', 'no')) {
+            $locked_at = (int) get_option($option);
+            if ($locked_at && (time() - $locked_at) < (3 * MINUTE_IN_SECONDS)) {
+                return true;
+            }
+            // Stale lock from a crashed request — take it over.
+            update_option($option, time());
+        }
+
+        return false;
+    }
+
+    private function unlock_order_payment(int $order_id): void
+    {
+        delete_option('payplus_slim_paying_' . $order_id);
     }
 
     private function get_order_id_from_request(): int
