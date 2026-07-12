@@ -1,11 +1,15 @@
 /**
- * PayPlus Slim admin settings: toggle sections by display mode.
+ * PayPlus Slim admin settings: toggle sections by display mode / environment.
  */
 (function ($) {
     "use strict";
 
     function getDisplayMode() {
         return $("#woocommerce_payplus-slim_display_mode").val() || "redirect";
+    }
+
+    function isSandboxEnvironment() {
+        return $("#woocommerce_payplus-slim_api_test_mode").val() === "yes";
     }
 
     function toggleRows($fields, show) {
@@ -20,12 +24,16 @@
         var isIframe =
             ["inline_iframe", "iframe_page", "popup_iframe"].indexOf(mode) !== -1;
         var isPaymentPage = !isEmbedded;
+        var isSandbox = isSandboxEnvironment();
 
         toggleRows($(".payplus-slim-field-embedded"), isEmbedded);
         toggleRows($(".payplus-slim-section-embedded"), isEmbedded);
 
         toggleRows($(".payplus-slim-field-iframe"), isIframe);
         toggleRows($(".payplus-slim-field-payment-page"), isPaymentPage);
+
+        toggleRows($(".payplus-slim-field-production"), !isSandbox);
+        toggleRows($(".payplus-slim-field-sandbox"), isSandbox);
     }
 
     $(function () {
@@ -36,7 +44,7 @@
         syncVisibility();
         $(document.body).on(
             "change",
-            "#woocommerce_payplus-slim_display_mode",
+            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode",
             syncVisibility
         );
     });

@@ -186,14 +186,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'type'    => 'textarea',
                 'default' => __('Pay securely via PayPlus.', 'payplus-payment-gateway-slim'),
             ],
-            'enable_dedicated_admin_menus' => [
-                'title'       => __('Dedicated Admin Menus', 'payplus-payment-gateway-slim'),
-                'type'        => 'checkbox',
-                'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
-                'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'default'     => 'yes',
-            ],
 
             'display_section' => [
                 'title'       => __('Display Mode', 'payplus-payment-gateway-slim'),
@@ -235,6 +227,71 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 ],
                 'default' => 'yes',
                 'class'   => 'payplus-slim-field-payment-page',
+            ],
+
+            'api_section' => [
+                'title'       => __('API Credentials', 'payplus-payment-gateway-slim'),
+                'type'        => 'title',
+                'description' => __('Production and sandbox credentials from your PayPlus account.', 'payplus-payment-gateway-slim'),
+            ],
+            'api_test_mode' => [
+                'title'   => __('Environment', 'payplus-payment-gateway-slim'),
+                'type'    => 'select',
+                'options' => [
+                    'no'  => __('Production', 'payplus-payment-gateway-slim'),
+                    'yes' => __('Sandbox / Development', 'payplus-payment-gateway-slim'),
+                ],
+                'default'     => 'no',
+                'description' => __('Use sandbox credentials for testing.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+            ],
+            'api_key' => [
+                'title'       => __('API Key', 'payplus-payment-gateway-slim'),
+                'type'        => 'text',
+                'description' => __('Production API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-production',
+            ],
+            'secret_key' => [
+                'title'       => __('Secret Key', 'payplus-payment-gateway-slim'),
+                'type'        => 'password',
+                'description' => __('Production Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-production',
+            ],
+            'payment_page_id' => [
+                'title'       => __('Payment Page UID', 'payplus-payment-gateway-slim'),
+                'type'        => 'text',
+                'description' => __('Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-production',
+            ],
+            'dev_api_key' => [
+                'title'       => __('Dev API Key', 'payplus-payment-gateway-slim'),
+                'type'        => 'text',
+                'description' => __('Sandbox API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-sandbox',
+            ],
+            'dev_secret_key' => [
+                'title'       => __('Dev Secret Key', 'payplus-payment-gateway-slim'),
+                'type'        => 'password',
+                'description' => __('Sandbox Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-sandbox',
+            ],
+            'dev_payment_page_id' => [
+                'title'       => __('Dev Payment Page UID', 'payplus-payment-gateway-slim'),
+                'type'        => 'text',
+                'description' => __('Sandbox Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
+                'default'     => '',
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-sandbox',
             ],
 
             'embedded_section' => [
@@ -311,65 +368,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'class'       => 'payplus-slim-field-iframe',
             ],
 
-            'api_section' => [
-                'title'       => __('API Credentials', 'payplus-payment-gateway-slim'),
-                'type'        => 'title',
-                'description' => __('Production and sandbox credentials from your PayPlus account.', 'payplus-payment-gateway-slim'),
-            ],
-            'api_test_mode' => [
-                'title'   => __('Environment', 'payplus-payment-gateway-slim'),
-                'type'    => 'select',
-                'options' => [
-                    'no'  => __('Production', 'payplus-payment-gateway-slim'),
-                    'yes' => __('Sandbox / Development', 'payplus-payment-gateway-slim'),
-                ],
-                'default'     => 'no',
-                'description' => __('Use sandbox credentials for testing.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-            ],
-            'api_key' => [
-                'title'       => __('API Key', 'payplus-payment-gateway-slim'),
-                'type'        => 'text',
-                'description' => __('Production API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-            'secret_key' => [
-                'title'       => __('Secret Key', 'payplus-payment-gateway-slim'),
-                'type'        => 'password',
-                'description' => __('Production Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-            'payment_page_id' => [
-                'title'       => __('Payment Page UID', 'payplus-payment-gateway-slim'),
-                'type'        => 'text',
-                'description' => __('Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-            'dev_api_key' => [
-                'title'       => __('Dev API Key', 'payplus-payment-gateway-slim'),
-                'type'        => 'text',
-                'description' => __('Sandbox API Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-            'dev_secret_key' => [
-                'title'       => __('Dev Secret Key', 'payplus-payment-gateway-slim'),
-                'type'        => 'password',
-                'description' => __('Sandbox Secret Key from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-            'dev_payment_page_id' => [
-                'title'       => __('Dev Payment Page UID', 'payplus-payment-gateway-slim'),
-                'type'        => 'text',
-                'description' => __('Sandbox Payment Page UID from your PayPlus account.', 'payplus-payment-gateway-slim'),
-                'default'     => '',
-                'desc_tip'    => true,
-            ],
-
             'orders_section' => [
                 'title'       => __('Orders & Transactions', 'payplus-payment-gateway-slim'),
                 'type'        => 'title',
@@ -405,6 +403,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'processing',
+            ],
+
+            'enable_dedicated_admin_menus' => [
+                'title'       => __('Dedicated Admin Menus', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
             ],
 
             'logging_section' => [
