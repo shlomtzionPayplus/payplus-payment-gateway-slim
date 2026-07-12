@@ -22,6 +22,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $show_hosted_amount;
     private bool $embedded_google_pay_enabled;
     private bool $embedded_apple_pay_enabled;
+    private ?int $log_order_context = null;
 
     public function __construct()
     {
@@ -318,10 +319,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'default' => 'processing',
             ],
             'logging' => [
-                'title'   => __('Enable Logging', 'payplus-payment-gateway-slim'),
-                'type'    => 'checkbox',
-                'label'   => __('Log PayPlus API communication', 'payplus-payment-gateway-slim'),
-                'default' => 'yes',
+                'title'       => __('Enable Logging', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Log PayPlus payment and callback activity to WooCommerce status logs', 'payplus-payment-gateway-slim'),
+                'description' => __('Writes to payplus-slim-payment and payplus-slim-callback log sources in WooCommerce → Status → Logs.', 'payplus-payment-gateway-slim'),
+                'default'     => 'yes',
             ],
         ];
     }
@@ -574,6 +576,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $order = wc_get_order($order_id);
 
+        $this->set_log_order_context($order_id);
+        $this->log_payment(
+            sprintf(
+                'process_payment started | mode=%1$s | total=%2$s %3$s | status=%4$s',
+                $this->display_mode,
+                $order ? $order->get_total() : 'n/a',
+                $order ? $order->get_currency() : '',
+                $order ? $order->get_status() : 'missing'
+            ),
+            'info',
+            $order_id
+        );
+
         if ($this->display_mode === 'embedded') {
             $this->debug_log('process_payment EMBEDDED: order #' . $order_id);
 
@@ -584,9 +599,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $updated = $this->update_hosted_page($order);
             $this->debug_log('process_payment: final update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
             if (!$updated) {
+                $this->log_payment('process_payment failed | embedded update_hosted_page returned false', 'error', $order_id);
                 wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-payment-gateway-slim'), 'error');
                 return ['result' => 'fail', 'redirect' => ''];
             }
+
+            $this->log_payment('process_payment completed | embedded hosted fields ready for charge', 'info', $order_id);
 
             return [
                 'result'                       => 'success',
@@ -601,6 +619,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $payment_link = $this->generate_payment_link($order);
 
             if (is_wp_error($payment_link)) {
+                $this->log_payment(
+                    'process_payment failed | generate_payment_link error: ' . $payment_link->get_error_message(),
+                    'error',
+                    $order_id
+                );
                 wc_add_notice($payment_link->get_error_message(), 'error');
                 return ['result' => 'fail', 'redirect' => ''];
             }
@@ -610,6 +633,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $order->save();
 
             $is_popup = $this->display_mode === 'popup_iframe';
+
+            $this->log_payment(
+                sprintf(
+                    'process_payment completed | %1$s iframe | payment_url=%2$s',
+                    $is_popup ? 'popup' : 'inline',
+                    $payment_link
+                ),
+                'info',
+                $order_id
+            );
 
             return [
                 'result'                       => 'success',
@@ -623,6 +656,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus_slim_gateway_id'      => $this->id,
             ];
         }
+
+        $this->log_payment('process_payment completed | redirecting to order-pay page', 'info', $order_id);
 
         return [
             'result'   => 'success',
@@ -680,7 +715,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit;
         }
 
-        $this->log('Redirecting order #' . $order_id . ' → ' . $payment_link);
+        $this->log('Redirecting → ' . $payment_link, 'info', $order_id);
         wp_redirect($payment_link); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
         exit;
     }
@@ -854,9 +889,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if (!wp_verify_nonce($nonce, 'payplus_slim_return')) {
             $order_id = $this->get_order_id_from_request();
             if ($order_id) {
+                $this->set_log_order_context($order_id);
                 $order = wc_get_order($order_id);
                 if ($order && !$this->order_is_finalized($order)) {
-                    $this->run_ipn_verification($order);
+                    $this->log_payment_page_response($order_id, 'return_fallback', 'pending', $this->get_payment_response_snapshot());
+                    $this->run_ipn_verification($order, 'return');
                 }
                 $this->finalize_session();
                 wp_safe_redirect($order->get_checkout_order_received_url());
@@ -870,6 +907,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_die(esc_html__('Missing order information.', 'payplus-payment-gateway-slim'), 400);
         }
 
+        $this->set_log_order_context($order_id);
+
         $order       = wc_get_order($order_id);
         $status_code = isset($_GET['status_code']) ? sanitize_text_field(wp_unslash($_GET['status_code'])) : '';
 
@@ -877,10 +916,18 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_die(esc_html__('Order not found.', 'payplus-payment-gateway-slim'), 404);
         }
 
+        $this->log_payment_page_response(
+            $order_id,
+            'return',
+            $this->payment_response_outcome($status_code),
+            $this->get_payment_response_snapshot()
+        );
+
         if ($status_code === '000' && !$this->order_is_finalized($order)) {
+            $this->log_payment('Customer return processing successful payment', 'info', $order_id);
             $this->process_successful_return($order);
         } elseif ($status_code !== '000') {
-            $this->log('Customer returned with failed status_code: ' . $status_code . ' for order #' . $order_id, 'warning');
+            $this->log_payment('Customer returned with failed payment response', 'warning', $order_id);
             wc_add_notice(__('Payment was not successful. Please try again.', 'payplus-payment-gateway-slim'), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
@@ -893,35 +940,132 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * Server-to-server callback from PayPlus.
+     *
+     * PayPlus posts a JSON body (not query params). Shape matches the classic
+     * plugin: transaction.more_info, transaction.uid, transaction.status_code,
+     * transaction.payment_page_request_uid, plus optional HTTP_HASH HMAC.
      */
     public function handle_callback(): void
     {
-        $order_id = $this->get_order_id_from_request();
+        $parsed = $this->parse_payplus_callback_payload();
+        $flat   = $parsed['flat'];
+        $raw    = $parsed['raw'];
+
+        $this->log_callback(
+            sprintf(
+                'Callback request received | content_type=%1$s | body_bytes=%2$d | hash=%3$s',
+                isset($_SERVER['CONTENT_TYPE']) ? sanitize_text_field(wp_unslash($_SERVER['CONTENT_TYPE'])) : 'empty',
+                strlen($raw),
+                $parsed['hash_valid'] ? 'valid' : ($parsed['hash_present'] ? 'invalid' : 'missing')
+            )
+        );
+
+        if ($parsed['hash_present'] && !$parsed['hash_valid']) {
+            $this->log_callback('Callback rejected: invalid HTTP_HASH signature', 'error');
+            status_header(403);
+            exit('Invalid signature');
+        }
+
+        $order_id = $this->resolve_order_id_from_callback($flat);
 
         if (!$order_id) {
+            $this->log_callback(
+                'Callback rejected: missing order ID | more_info=' . ($flat['more_info'] ?: 'empty')
+                . ' | page_request_uid=' . ($flat['page_request_uid'] ?: 'empty')
+                . ' | body=' . $this->truncate_for_log($raw),
+                'error'
+            );
             status_header(400);
             exit('Missing order ID');
         }
 
+        $this->set_log_order_context($order_id);
+        $this->log_callback('Callback order resolved', 'info', $order_id);
+
         $order = wc_get_order($order_id);
         if (!$order) {
+            $this->log_callback('Callback rejected: order not found', 'error', $order_id);
             status_header(404);
             exit('Order not found');
         }
 
-        $status_code     = isset($_REQUEST['status_code']) ? sanitize_text_field(wp_unslash($_REQUEST['status_code'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $transaction_uid = isset($_REQUEST['transaction_uid']) ? sanitize_text_field(wp_unslash($_REQUEST['transaction_uid'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $type            = isset($_REQUEST['type']) ? sanitize_text_field(wp_unslash($_REQUEST['type'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        if ($raw !== '') {
+            $order->update_meta_data('_payplus_slim_callback_response', $raw);
+            $order->save();
+        }
 
-        $this->log("Callback: order #{$order_id} | status_code={$status_code} | type={$type} | txn={$transaction_uid}");
+        $status_before   = $order->get_status();
+        $status_code     = $flat['status_code'] ?? '';
+        $transaction_uid = $flat['transaction_uid'] ?? '';
+        $type            = $flat['type'] ?? '';
+
+        $this->log_callback($this->describe_order_for_log($order, 'Callback order loaded'), 'info', $order_id);
+
+        $this->log_payment_page_response(
+            $order_id,
+            'callback',
+            $this->payment_response_outcome($status_code),
+            $flat
+        );
+
+        $this->log_callback(
+            sprintf(
+                'Callback parsed | status_code=%1$s | type=%2$s | transaction_uid=%3$s | page_request_uid=%4$s | already_finalized=%5$s',
+                $status_code ?: 'empty',
+                $type ?: 'empty',
+                $transaction_uid ?: 'empty',
+                $flat['page_request_uid'] ?: 'empty',
+                $this->order_is_finalized($order) ? 'yes' : 'no'
+            ),
+            'info',
+            $order_id
+        );
 
         if ($status_code === '000' && !$this->order_is_finalized($order)) {
-            $this->save_transaction_data_from_request($order);
-            $this->run_ipn_verification($order);
+            $this->log_callback('Callback processing payment', 'info', $order_id);
+            $this->save_transaction_data_from_request($order, $flat);
+            $this->log_callback('Callback saved transaction data from payload', 'info', $order_id);
+            $this->run_ipn_verification($order, 'callback');
+        } elseif ($status_code === '000') {
+            $this->log_callback(
+                sprintf(
+                    'Callback skipped IPN: already finalized (status=%1$s)',
+                    $status_before
+                ),
+                'notice',
+                $order_id
+            );
+        } else {
+            $this->log_callback(
+                sprintf(
+                    'Callback ignored: received non-success payment response (status_code=%1$s)',
+                    $status_code ?: 'empty'
+                ),
+                'warning',
+                $order_id
+            );
+        }
+
+        $order = wc_get_order($order_id);
+        if ($order) {
+            $this->log_callback(
+                sprintf(
+                    'Callback finished | status_before=%1$s | status_after=%2$s',
+                    $status_before,
+                    $order->get_status()
+                ),
+                'info',
+                $order_id
+            );
         }
 
         status_header(200);
-        exit('OK');
+        header('Content-Type: application/json; charset=utf-8');
+        echo wp_json_encode([
+            'status'  => 'success',
+            'message' => 'PayPlus callback processed.',
+        ]);
+        exit;
     }
 
     /**
@@ -945,10 +1089,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $payload['more_info'] = $reason;
         }
 
-        $response = $this->api_request('Transactions/RefundByTransactionUID', $payload);
+        $response = $this->api_request('Transactions/RefundByTransactionUID', $payload, 'payplus-slim-payment');
 
         if (is_wp_error($response)) {
-            $this->log("Refund failed for order #{$order_id}: " . $response->get_error_message(), 'error');
+            $this->log('Refund failed: ' . $response->get_error_message(), 'error', $order_id);
             return new WP_Error('refund_error', $response->get_error_message());
         }
 
@@ -956,14 +1100,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (isset($body->results->status) && $body->results->status === 'success') {
             $refund_txn = $body->data->transaction_uid ?? '';
-            $this->log("Refund OK for order #{$order_id}, amount={$amount}, refund_txn={$refund_txn}");
+            $this->log("Refund OK | amount={$amount} | refund_txn={$refund_txn}", 'info', $order_id);
             /* translators: 1: refund amount 2: refund transaction UID */
             $order->add_order_note(sprintf(__('PayPlus refund of %1$s processed. Txn: %2$s', 'payplus-payment-gateway-slim'), $amount, $refund_txn));
             return true;
         }
 
         $error = $body->results->description ?? __('Refund rejected by PayPlus.', 'payplus-payment-gateway-slim');
-        $this->log("Refund rejected for order #{$order_id}: {$error}", 'error');
+        $this->log('Refund rejected: ' . $error, 'error', $order_id);
         return new WP_Error('refund_rejected', $error);
     }
 
@@ -1035,6 +1179,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     public function generate_hosted_page(?WC_Order $order = null)
     {
+        $this->set_log_order_context($order ? $order->get_id() : null);
+
         // Only generate once per PHP request per target (prevents duplicate API
         // calls from multiple callers — e.g. classic enqueue + payment_fields —
         // within the same request).
@@ -1158,7 +1304,17 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ];
         }
 
-        $response = $this->api_request('PaymentPages/generateLink', $payload);
+        $this->log_payment(
+            sprintf(
+                'generate_hosted_page request | target=%1$s%2$s',
+                $key,
+                $order ? ' | ' . $this->describe_order_for_log($order) : ''
+            ),
+            'info',
+            $order ? $order->get_id() : null
+        );
+
+        $response = $this->api_request('PaymentPages/generateLink', $payload, 'payplus-slim-payment');
 
         if (is_wp_error($response)) {
             $this->debug_log('generate_hosted_page FAILED: ' . $response->get_error_message());
@@ -1184,9 +1340,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 : 'https://restapi.payplus.co.il',
         ];
 
-        $this->debug_log(
-            'generate_hosted_page OK: pruid=' . $hosted_data['page_request_uid']
-            . ($order ? ' for order #' . $order->get_id() : ' (cart, no order yet)')
+        $this->log_payment(
+            'generate_hosted_page success | pruid=' . $hosted_data['page_request_uid']
+            . ($order ? '' : ' | cart, no order yet'),
+            'info',
+            $order ? $order->get_id() : null
         );
 
         if ($order) {
@@ -1253,6 +1411,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     public function update_hosted_page(WC_Order $order): bool
     {
+        $this->set_log_order_context($order->get_id());
         $session = WC()->session;
         $page_request_uid = $session ? $session->get('payplus_slim_page_request_uid') : '';
         if (empty($page_request_uid)) {
@@ -1270,7 +1429,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $payload['hosted_fields'] = true;
         unset($payload['hide_other_charge_methods'], $payload['charge_default']);
 
-        $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload);
+        $this->log_payment(
+            'update_hosted_page request | pruid=' . ($page_request_uid ?: 'EMPTY'),
+            'info',
+            $order->get_id()
+        );
+
+        $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload, 'payplus-slim-payment');
 
         if (is_wp_error($response)) {
             $this->debug_log('update_hosted_page FAILED: ' . $response->get_error_message());
@@ -1285,7 +1450,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return false;
         }
 
-        $this->debug_log('update_hosted_page OK: pruid=' . $page_request_uid . ' for order #' . $order->get_id());
+        $this->log_payment('update_hosted_page success | pruid=' . $page_request_uid, 'info', $order->get_id());
         $order->update_meta_data('_payplus_slim_page_request_uid', $page_request_uid);
         $order->save();
 
@@ -1327,12 +1492,40 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_send_json_error(['message' => 'Missing order ID'], 400);
         }
 
+        $this->set_log_order_context($order_id);
+
         $order = wc_get_order($order_id);
         if (!$order) {
+            $this->log_payment('confirm_hosted_payment failed | order not found', 'error', $order_id);
             wp_send_json_error(['message' => 'Order not found'], 404);
         }
 
+        $this->log_payment_page_response(
+            $order_id,
+            'hosted_confirm',
+            'received',
+            $this->get_payment_response_snapshot([
+                'page_request_uid' => $page_request_uid,
+                'transaction_uid'  => $transaction_uid,
+            ])
+        );
+
+        $this->log_payment(
+            sprintf(
+                'confirm_hosted_payment started | page_request_uid=%1$s | transaction_uid=%2$s | status=%3$s',
+                $page_request_uid ?: 'empty',
+                $transaction_uid ?: 'empty',
+                $order->get_status()
+            ),
+            'info',
+            $order_id
+        );
+
         if ($this->order_is_finalized($order)) {
+            $this->log_payment_page_response($order_id, 'hosted_confirm', 'success', [
+                'reason' => 'order already finalized',
+            ]);
+            $this->log_payment('confirm_hosted_payment skipped IPN | order already finalized', 'info', $order_id);
             $this->finalize_session();
             wp_send_json_success([
                 'redirect' => $order->get_checkout_order_received_url(),
@@ -1353,14 +1546,23 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
         $order->save();
 
-        $this->run_ipn_verification($order);
+        $this->run_ipn_verification($order, 'hosted_confirm');
 
         if ($this->order_is_finalized($order)) {
+            $this->log_payment_page_response($order_id, 'hosted_confirm', 'success', [
+                'final_status' => $order->get_status(),
+            ]);
+            $this->log_payment('confirm_hosted_payment success | order finalized', 'info', $order_id);
             $this->finalize_session();
             wp_send_json_success([
                 'redirect' => $order->get_checkout_order_received_url(),
             ]);
         } else {
+            $this->log_payment_page_response($order_id, 'hosted_confirm', 'failed', [
+                'final_status' => $order->get_status(),
+                'reason'       => 'IPN did not finalize order',
+            ]);
+            $this->log_payment('confirm_hosted_payment failed | IPN did not finalize order', 'error', $order_id);
             wp_send_json_error([
                 'message' => __('Payment verification failed. Please contact support.', 'payplus-payment-gateway-slim'),
             ], 500);
@@ -1387,6 +1589,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 wp_send_json_error(['message' => 'Invalid PayPlus order'], 400);
             }
 
+            $this->set_log_order_context($order_id);
             $this->debug_log('ajax_update_hosted_amount: binding active page to order #' . $order_id);
             if (!$this->update_hosted_page($order)) {
                 wp_send_json_error(['message' => 'Could not bind hosted page to order'], 500);
@@ -1403,6 +1606,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $session = WC()->session;
         $page_request_uid = $session ? $session->get('payplus_slim_page_request_uid') : '';
         $pending_order = $this->get_pending_order_for_gateway();
+        if ($pending_order) {
+            $this->set_log_order_context($pending_order->get_id());
+        }
         if (empty($page_request_uid) && $pending_order) {
             $page_request_uid = $pending_order->get_meta('_payplus_slim_page_request_uid');
         }
@@ -1491,7 +1697,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'create_token'     => true,
         ];
 
-        $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload);
+        $this->log_payment(
+            'ajax_update_hosted_amount request | pruid=' . $page_request_uid . ' | amount=' . $amount,
+            'info',
+            $pending_order ? $pending_order->get_id() : null
+        );
+
+        $response = $this->api_request('PaymentPages/Update/' . $page_request_uid, $payload, 'payplus-slim-payment');
 
         if (is_wp_error($response)) {
             $this->debug_log('ajax_update_hosted_amount FAILED: ' . $response->get_error_message());
@@ -1508,6 +1720,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $this->debug_log('ajax_update_hosted_amount OK: amount=' . $amount . ' synced to pruid=' . $page_request_uid);
+        $this->log_payment('ajax_update_hosted_amount success | amount=' . $amount . ' | pruid=' . $page_request_uid, 'info', $pending_order ? $pending_order->get_id() : null);
         wp_send_json_success(['amount' => $amount]);
     }
 
@@ -1582,11 +1795,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private function generate_payment_link(WC_Order $order)
     {
         $order_id = $order->get_id();
+        $this->set_log_order_context($order_id);
         $payload  = $this->build_payload($order);
-        $response = $this->api_request('PaymentPages/generateLink', $payload);
+
+        $this->log_payment('generate_payment_link request | ' . $this->describe_order_for_log($order), 'info', $order_id);
+
+        $response = $this->api_request('PaymentPages/generateLink', $payload, 'payplus-slim-payment');
 
         if (is_wp_error($response)) {
-            $this->log("GenerateLink failed for order #{$order_id}: " . $response->get_error_message(), 'error');
+            $this->log_payment('generate_payment_link failed: ' . $response->get_error_message(), 'error', $order_id);
             return new WP_Error('api_error', __('Could not connect to payment provider.', 'payplus-payment-gateway-slim'));
         }
 
@@ -1594,12 +1811,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (!isset($body->data->payment_page_link)) {
             $error_desc = $body->results->description ?? 'Unknown error';
-            $this->log("GenerateLink rejected for order #{$order_id}: {$error_desc}", 'error');
+            $this->log_payment('generate_payment_link rejected: ' . $error_desc, 'error', $order_id);
             return new WP_Error('api_rejected', $error_desc);
         }
 
         $order->update_meta_data('_payplus_slim_page_request_uid', $body->data->page_request_uid ?? '');
         $order->save();
+
+        $this->log_payment(
+            sprintf(
+                'generate_payment_link success | pruid=%1$s | payment_url=%2$s',
+                $body->data->page_request_uid ?? '',
+                $body->data->payment_page_link
+            ),
+            'info',
+            $order_id
+        );
 
         return $body->data->payment_page_link;
     }
@@ -1756,33 +1983,54 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private function process_successful_return(WC_Order $order): void
     {
         $this->save_transaction_data_from_request($order);
-        $this->run_ipn_verification($order);
+        $this->run_ipn_verification($order, 'return');
     }
 
-    private function save_transaction_data_from_request(WC_Order $order): void
+    /**
+     * @param array<string, string>|null $data Flat payment fields (callback JSON or request params).
+     */
+    private function save_transaction_data_from_request(WC_Order $order, ?array $data = null): void
     {
+        if ($data === null) {
+            $data = $this->get_payment_response_snapshot();
+        }
+
         $fields = ['transaction_uid', 'page_request_uid', 'number', 'type', 'four_digits', 'brand_name'];
 
         foreach ($fields as $field) {
-            if (isset($_REQUEST[$field])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-                $value = sanitize_text_field(wp_unslash($_REQUEST[$field])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-                $order->update_meta_data('_payplus_slim_' . $field, $value);
+            if (!empty($data[$field])) {
+                $order->update_meta_data('_payplus_slim_' . $field, sanitize_text_field((string) $data[$field]));
             }
         }
 
-        $txn_uid = isset($_REQUEST['transaction_uid']) ? sanitize_text_field(wp_unslash($_REQUEST['transaction_uid'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        if ($txn_uid) {
-            $order->set_transaction_id($txn_uid);
+        if (!empty($data['transaction_uid'])) {
+            $order->set_transaction_id(sanitize_text_field((string) $data['transaction_uid']));
         }
 
         $order->save();
     }
 
-    private function run_ipn_verification(WC_Order $order): void
+    private function run_ipn_verification(WC_Order $order, string $trigger = 'unknown'): void
     {
         $order_id         = $order->get_id();
+        $this->set_log_order_context($order_id);
         $transaction_uid  = $order->get_meta('_payplus_slim_transaction_uid');
         $page_request_uid = $order->get_meta('_payplus_slim_page_request_uid');
+        $status_before    = $order->get_status();
+        $log_source       = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
+
+        $this->log_to_source(
+            $log_source,
+            sprintf(
+                'IPN verification started | trigger=%1$s | status_before=%2$s | page_request_uid=%3$s | transaction_uid=%4$s',
+                $trigger,
+                $status_before,
+                $page_request_uid ?: 'empty',
+                $transaction_uid ?: 'empty'
+            ),
+            'info',
+            $order_id
+        );
 
         $ipn_payload = ['related_transaction' => true];
 
@@ -1794,13 +2042,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $ipn_payload['more_info'] = (string) $order_id;
         }
 
-        $response = $this->api_request('PaymentPages/ipn', $ipn_payload);
+        $response = $this->api_request('PaymentPages/ipn', $ipn_payload, $log_source);
 
         if (is_wp_error($response)) {
-            $this->log("IPN verify failed for order #{$order_id}: " . $response->get_error_message(), 'error');
+            $this->log_to_source($log_source, 'IPN verify failed: ' . $response->get_error_message(), 'error', $order_id);
             $order->add_order_note(__('PayPlus IPN verification failed — manual review needed.', 'payplus-payment-gateway-slim'));
             $order->update_status('on-hold');
             $order->save();
+            $this->log_to_source(
+                $log_source,
+                sprintf('IPN verification placed order on hold | status_after=%s', $order->get_status()),
+                'error',
+                $order_id
+            );
             return;
         }
 
@@ -1814,9 +2068,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $paid_amount  = isset($body->data->amount) ? (float) $body->data->amount : -1.0;
             $order_amount = (float) $order->get_total();
             if ($paid_amount < 0 || abs($paid_amount - $order_amount) > 0.01) {
-                $this->log(
-                    "IPN amount mismatch for order #{$order_id}: paid={$paid_amount}, expected={$order_amount}",
-                    'error'
+                $this->log_to_source(
+                    $log_source,
+                    "IPN amount mismatch: paid={$paid_amount}, expected={$order_amount}",
+                    'error',
+                    $order_id
                 );
                 $order->add_order_note(
                     sprintf(
@@ -1827,19 +2083,41 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     )
                 );
                 $order->save();
+                $this->log_to_source(
+                    $log_source,
+                    sprintf('IPN verification left order unchanged | status_after=%s', $order->get_status()),
+                    'error',
+                    $order_id
+                );
                 return;
             }
 
-            $this->log("IPN verified for order #{$order_id}");
+            $this->log_to_source($log_source, 'IPN verified', 'info', $order_id);
             $this->save_ipn_meta($order, $body->data);
-            $this->complete_order($order, $body->data);
+            $this->complete_order($order, $body->data, $trigger);
+            $this->log_to_source(
+                $log_source,
+                sprintf(
+                    'IPN verification completed | status_before=%1$s | status_after=%2$s',
+                    $status_before,
+                    $order->get_status()
+                ),
+                'info',
+                $order_id
+            );
             return;
         }
 
         $error = $body->results->description ?? 'Unknown';
-        $this->log("IPN rejected for order #{$order_id}: {$error}", 'error');
+        $this->log_to_source($log_source, 'IPN rejected: ' . $error, 'error', $order_id);
         $order->add_order_note(__('PayPlus IPN rejected: ', 'payplus-payment-gateway-slim') . $error);
         $order->save();
+        $this->log_to_source(
+            $log_source,
+            sprintf('IPN verification rejected | status_after=%s', $order->get_status()),
+            'error',
+            $order_id
+        );
     }
 
     private function save_ipn_meta(WC_Order $order, object $data): void
@@ -1857,10 +2135,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
     }
 
-    private function complete_order(WC_Order $order, object $data): void
+    private function complete_order(WC_Order $order, object $data, string $trigger = 'unknown'): void
     {
         $type   = $data->type ?? '';
         $number = $data->number ?? '';
+        $status_before = $order->get_status();
+        $log_source = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
 
         if ($type === 'Approval') {
             $order->update_status('on-hold', __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number);
@@ -1871,6 +2151,20 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $order->save();
+
+        $this->log_to_source(
+            $log_source,
+            sprintf(
+                'Order completion applied | trigger=%1$s | type=%2$s | voucher=%3$s | status_before=%4$s | status_after=%5$s',
+                $trigger,
+                $type ?: 'empty',
+                $number ?: 'empty',
+                $status_before,
+                $order->get_status()
+            ),
+            'info',
+            $order->get_id()
+        );
     }
 
     private function order_is_finalized(WC_Order $order): bool
@@ -1883,7 +2177,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Return requests validate their nonce; callbacks are verified through the PayPlus IPN API.
         if (isset($_REQUEST['more_info'])) {
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See method-level callback verification note above.
-            return absint(wp_unslash($_REQUEST['more_info']));
+            $more_info = sanitize_text_field(wp_unslash($_REQUEST['more_info']));
+            if (is_numeric($more_info)) {
+                return absint($more_info);
+            }
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Return requests validate their nonce; callbacks are verified through the PayPlus IPN API.
         if (isset($_REQUEST['success_order_id'])) {
@@ -1891,6 +2188,122 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return absint(wp_unslash($_REQUEST['success_order_id']));
         }
         return 0;
+    }
+
+    /**
+     * Parse PayPlus server callback: JSON body (classic plugin format) with
+     * optional query-string fallback for older/redirect-style payloads.
+     *
+     * @return array{raw:string,flat:array<string,string>,hash_present:bool,hash_valid:bool}
+     */
+    private function parse_payplus_callback_payload(): array
+    {
+        $raw     = (string) file_get_contents('php://input');
+        $decoded = $raw !== '' ? json_decode($raw, true) : null;
+        $flat    = [];
+
+        if (is_array($decoded) && isset($decoded['transaction']) && is_array($decoded['transaction'])) {
+            $txn  = $decoded['transaction'];
+            $card = (isset($decoded['data']['card_information']) && is_array($decoded['data']['card_information']))
+                ? $decoded['data']['card_information']
+                : [];
+
+            $flat = [
+                'more_info'        => isset($txn['more_info']) ? (string) $txn['more_info'] : '',
+                'status_code'      => isset($txn['status_code']) ? (string) $txn['status_code'] : '',
+                'transaction_uid'  => isset($txn['uid']) ? (string) $txn['uid'] : '',
+                'page_request_uid' => isset($txn['payment_page_request_uid']) ? (string) $txn['payment_page_request_uid'] : '',
+                'type'             => isset($decoded['transaction_type'])
+                    ? (string) $decoded['transaction_type']
+                    : (isset($txn['type']) ? (string) $txn['type'] : ''),
+                'number'           => isset($txn['number']) ? (string) $txn['number'] : '',
+                'voucher_num'      => isset($txn['voucher_number']) ? (string) $txn['voucher_number'] : '',
+                'approval_num'     => isset($txn['approval_number']) ? (string) $txn['approval_number'] : '',
+                'amount'           => isset($txn['amount']) ? (string) $txn['amount'] : '',
+                'currency'         => isset($txn['currency']) ? (string) $txn['currency'] : '',
+                'four_digits'      => isset($card['four_digits']) ? (string) $card['four_digits'] : '',
+                'brand_name'       => isset($card['brand_id']) ? (string) $card['brand_id'] : '',
+                'expiry_month'     => isset($card['expiry_month']) ? (string) $card['expiry_month'] : '',
+                'expiry_year'      => isset($card['expiry_year']) ? (string) $card['expiry_year'] : '',
+            ];
+        }
+
+        // Merge query/body form fields so redirect-style callbacks still work.
+        foreach ($this->get_payment_response_snapshot() as $key => $value) {
+            if ($value !== '' && (!isset($flat[$key]) || $flat[$key] === '')) {
+                $flat[$key] = $value;
+            }
+        }
+
+        if (empty($flat['page_request_uid']) && isset($_REQUEST['page_request_uid'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $flat['page_request_uid'] = sanitize_text_field(wp_unslash($_REQUEST['page_request_uid'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        }
+
+        $hash = isset($_SERVER['HTTP_HASH']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_HASH'])) : '';
+        $hash_present = $hash !== '';
+        $hash_valid   = false;
+
+        if ($hash_present && $this->secret_key !== '') {
+            $expected   = base64_encode(hash_hmac('sha256', $raw, $this->secret_key, true));
+            $hash_valid = hash_equals($expected, $hash);
+        }
+
+        return [
+            'raw'          => $raw,
+            'flat'         => $flat,
+            'hash_present' => $hash_present,
+            'hash_valid'   => $hash_valid,
+        ];
+    }
+
+    /**
+     * Resolve WooCommerce order ID from PayPlus callback fields.
+     * Prefer numeric more_info (order ID). Fall back to page_request_uid meta.
+     *
+     * @param array<string, string> $flat
+     */
+    private function resolve_order_id_from_callback(array $flat): int
+    {
+        $more_info = $flat['more_info'] ?? '';
+        if ($more_info !== '' && is_numeric($more_info)) {
+            return absint($more_info);
+        }
+
+        $page_request_uid = $flat['page_request_uid'] ?? '';
+        if ($page_request_uid === '') {
+            return 0;
+        }
+
+        $orders = wc_get_orders([
+            'limit'      => 1,
+            'orderby'    => 'date',
+            'order'      => 'DESC',
+            'status'     => ['pending', 'failed', 'on-hold', 'processing'],
+            'meta_key'   => '_payplus_slim_page_request_uid', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+            'meta_value' => $page_request_uid, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+            'return'     => 'ids',
+        ]);
+
+        if (!empty($orders[0])) {
+            $this->log_callback(
+                'Callback resolved order via page_request_uid=' . $page_request_uid
+                . ' (more_info was non-numeric: ' . ($more_info ?: 'empty') . ')',
+                'info',
+                (int) $orders[0]
+            );
+            return (int) $orders[0];
+        }
+
+        return 0;
+    }
+
+    private function truncate_for_log(string $value, int $max = 2000): string
+    {
+        if (strlen($value) <= $max) {
+            return $value !== '' ? $value : '(empty)';
+        }
+
+        return substr($value, 0, $max) . '…[truncated]';
     }
 
     private function finalize_session(): void
@@ -1912,7 +2325,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      * @param array|string $payload
      * @return array|WP_Error
      */
-    private function api_request(string $endpoint, $payload)
+    private function api_request(string $endpoint, $payload, string $log_source = 'payplus-slim')
     {
         $url  = $this->api_url . $endpoint;
         $body = is_array($payload) ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE) : $payload;
@@ -1934,30 +2347,167 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ],
         ];
 
-        $this->log("→ POST {$endpoint}");
-        $this->log("  Payload: {$body}");
+        $order_id = $this->extract_order_id_from_payload($payload);
+
+        $this->log_to_source($log_source, "→ POST {$endpoint}", 'info', $order_id);
+        $this->log_to_source($log_source, "  Payload: {$body}", 'info', $order_id);
 
         $response = wp_remote_post($url, $args);
 
-        if (!is_wp_error($response)) {
-            $this->log("  Response [{$endpoint}]: " . wp_remote_retrieve_body($response));
+        if (is_wp_error($response)) {
+            $this->log_to_source($log_source, "  Response [{$endpoint}] error: " . $response->get_error_message(), 'error', $order_id);
+        } elseif ($endpoint !== 'PaymentPages/generateLink') {
+            $this->log_to_source($log_source, "  Response [{$endpoint}]: " . wp_remote_retrieve_body($response), 'info', $order_id);
         }
 
         return $response;
     }
 
-    private function log(string $message, string $level = 'info'): void
+    private function log(string $message, string $level = 'info', ?int $order_id = null): void
+    {
+        $this->log_to_source('payplus-slim', $message, $level, $order_id);
+    }
+
+    private function log_payment(string $message, string $level = 'info', ?int $order_id = null): void
+    {
+        $this->log_to_source('payplus-slim-payment', $message, $level, $order_id);
+    }
+
+    private function log_callback(string $message, string $level = 'info', ?int $order_id = null): void
+    {
+        $this->log_to_source('payplus-slim-callback', $message, $level, $order_id);
+    }
+
+    private function log_to_source(string $source, string $message, string $level = 'info', ?int $order_id = null): void
     {
         if (!$this->logging_enabled) {
             return;
         }
-        wc_get_logger()->log($level, $message, ['source' => 'payplus-slim']);
+
+        wc_get_logger()->log($level, $this->prefix_log_message($message, $order_id), ['source' => $source]);
+    }
+
+    private function set_log_order_context(?int $order_id): void
+    {
+        $this->log_order_context = $order_id ?: null;
+    }
+
+    private function prefix_log_message(string $message, ?int $order_id = null): string
+    {
+        $id = $order_id ?? $this->log_order_context;
+        if (!$id) {
+            return $message;
+        }
+
+        return sprintf('[order #%d] %s', $id, $message);
+    }
+
+    private function payment_response_outcome(string $status_code): string
+    {
+        if ($status_code === '000') {
+            return 'success';
+        }
+
+        if ($status_code === '') {
+            return 'unknown';
+        }
+
+        return 'failed';
+    }
+
+    /**
+     * @param array<string, scalar|null> $extra
+     */
+    private function log_payment_page_response(int $order_id, string $trigger, string $outcome, array $extra = []): void
+    {
+        $snapshot = array_merge($this->get_payment_response_snapshot(), $extra);
+        $source   = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
+        $level    = $outcome === 'failed' ? 'error' : ($outcome === 'success' ? 'info' : 'warning');
+
+        $this->log_to_source(
+            $source,
+            sprintf(
+                'Payment page response | trigger=%1$s | outcome=%2$s | response=%3$s',
+                $trigger,
+                $outcome,
+                wp_json_encode($snapshot)
+            ),
+            $level,
+            $order_id
+        );
+    }
+
+    /**
+     * @param array|string $payload
+     */
+    private function extract_order_id_from_payload($payload): ?int
+    {
+        if (is_array($payload) && !empty($payload['more_info']) && is_numeric($payload['more_info'])) {
+            return absint($payload['more_info']);
+        }
+
+        return $this->log_order_context;
+    }
+
+    private function describe_order_for_log(WC_Order $order, string $prefix = ''): string
+    {
+        $summary = sprintf(
+            'status=%1$s | total=%2$s %3$s | payment_method=%4$s',
+            $order->get_status(),
+            $order->get_total(),
+            $order->get_currency(),
+            $order->get_payment_method()
+        );
+
+        return $prefix ? $prefix . ' | ' . $summary : $summary;
+    }
+
+    /**
+     * @param array<string, scalar|null> $extra
+     * @return array<string, string>
+     */
+    private function get_payment_response_snapshot(array $extra = []): array
+    {
+        $keys = [
+            'more_info',
+            'success_order_id',
+            'status_code',
+            'transaction_uid',
+            'page_request_uid',
+            'type',
+            'number',
+            'four_digits',
+            'brand_name',
+            'amount',
+            'approval_num',
+            'voucher_num',
+            'status',
+            'description',
+            'error_code',
+            'error_description',
+            'results_description',
+        ];
+
+        $snapshot = [];
+        foreach ($keys as $key) {
+            if (isset($_REQUEST[$key])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+                $snapshot[$key] = sanitize_text_field(wp_unslash($_REQUEST[$key])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            }
+        }
+
+        foreach ($extra as $key => $value) {
+            if ($value !== null && $value !== '') {
+                $snapshot[$key] = is_scalar($value) ? (string) $value : wp_json_encode($value);
+            }
+        }
+
+        return $snapshot;
     }
 
     private function debug_log(string $message): void
     {
         if ($this->logging_enabled) {
-            wc_get_logger()->log('info', $message, ['source' => 'payplus-slim-hosted']);
+            wc_get_logger()->log('info', $this->prefix_log_message($message), ['source' => 'payplus-slim-hosted']);
         }
     }
 }
