@@ -133,7 +133,7 @@
 
         container.append(closeBtn, iframe);
         overlay.append(container);
-        $("body").append(overlay);
+        $("body").addClass("payplus-slim-popup-open").append(overlay);
         paymentFrameOpen = true;
 
         closeBtn.on("click", function () {
@@ -183,6 +183,7 @@
         var wasOpen = paymentFrameOpen;
         paymentFrameOpen = false;
         stopPolling();
+        $("body").removeClass("payplus-slim-popup-open");
         $("#payplus-slim-popup-overlay").remove();
         $(".payplus-slim-inline-frame").remove();
         $(document).off("keydown.payplusSlim");

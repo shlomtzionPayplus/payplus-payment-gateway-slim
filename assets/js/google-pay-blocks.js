@@ -80,7 +80,11 @@
                 if (event.key === "Escape") onClose();
             };
             document.addEventListener("keydown", onKeyDown);
-            return () => document.removeEventListener("keydown", onKeyDown);
+            document.body.classList.add("payplus-slim-popup-open");
+            return () => {
+                document.removeEventListener("keydown", onKeyDown);
+                document.body.classList.remove("payplus-slim-popup-open");
+            };
         }, [onClose]);
 
         return createElement(
