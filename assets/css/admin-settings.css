@@ -19,6 +19,11 @@
     max-width: 28px;
 }
 
+.payplus-slim-settings-logo--apple {
+    height: 28px;
+    max-width: 28px;
+}
+
 .woocommerce table.form-table th.titledesc h3,
 .woocommerce table.form-table .titledesc {
     font-size: 1.1em;

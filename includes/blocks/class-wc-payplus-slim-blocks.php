@@ -314,3 +314,75 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
         return 'popup_iframe';
     }
 }
+
+class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
+{
+    protected $name = 'payplus-slim-apple-pay';
+
+    public function initialize(): void
+    {
+        $this->settings = get_option('woocommerce_payplus-slim_settings', []);
+        $display_mode = $this->get_display_mode();
+
+        if (in_array($display_mode, ['popup_iframe', 'inline_iframe'], true)) {
+            add_action(
+                'woocommerce_rest_checkout_process_payment_with_context',
+                [$this, 'inject_payment_page_data'],
+                10,
+                2
+            );
+        }
+    }
+
+    public function get_payment_method_script_handles(): array
+    {
+        $handle = 'payplus-slim-apple-pay-blocks';
+
+        wp_register_script(
+            $handle,
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-blocks.js',
+            ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-blocks.js'),
+            true
+        );
+        wp_set_script_translations(
+            $handle,
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+        );
+
+        wp_register_style(
+            'payplus-slim-apple-pay-style',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+        );
+        wp_enqueue_style('payplus-slim-apple-pay-style');
+
+        return [$handle];
+    }
+
+    public function get_payment_method_data(): array
+    {
+        return [
+            'title'           => __('Pay with Apple Pay', 'payplus-payment-gateway-slim'),
+            'description'     => __('Continue to the secure PayPlus payment page to pay with Apple Pay.', 'payplus-payment-gateway-slim'),
+            'supports'        => ['products'],
+            'displayMode'     => $this->get_display_mode(),
+            'iframeHeight'    => (int) ($this->settings['iframe_height'] ?? 600),
+            'ajaxUrl'         => admin_url('admin-ajax.php'),
+            'pollNonce'       => wp_create_nonce('payplus_slim_poll'),
+            'applePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
+        ];
+    }
+
+    protected function get_display_mode(): string
+    {
+        $main_display_mode = $this->settings['display_mode'] ?? 'redirect';
+        if ($main_display_mode !== 'embedded') {
+            return $main_display_mode;
+        }
+
+        return 'popup_iframe';
+    }
+}

@@ -109,11 +109,27 @@ li.payment_method_payplus-slim-google-pay > input + label,
     gap: 0.5rem;
 }
 
+li.payment_method_payplus-slim-apple-pay > input + label,
+.payplus-slim-apple-pay-label {
+    align-items: center;
+    display: inline-flex;
+    font-weight: 600;
+    gap: 0.5rem;
+}
+
 /* Google Pay stays selectable for the floating button, but hidden from the list. */
 body.payplus-slim-hide-google-pay-list li.payment_method_payplus-slim-google-pay,
 body.payplus-slim-hide-google-pay-list .wc-block-components-radio-control-accordion-option:has(#radio-control-wc-payment-method-options-payplus-slim-google-pay),
 body.payplus-slim-hide-google-pay-list .wc-block-components-radio-control__option:has(#radio-control-wc-payment-method-options-payplus-slim-google-pay),
 body.payplus-slim-hide-google-pay-list label[for="radio-control-wc-payment-method-options-payplus-slim-google-pay"] {
+    display: none !important;
+}
+
+/* Apple Pay stays selectable for the floating button, but hidden from the list. */
+body.payplus-slim-hide-apple-pay-list li.payment_method_payplus-slim-apple-pay,
+body.payplus-slim-hide-apple-pay-list .wc-block-components-radio-control-accordion-option:has(#radio-control-wc-payment-method-options-payplus-slim-apple-pay),
+body.payplus-slim-hide-apple-pay-list .wc-block-components-radio-control__option:has(#radio-control-wc-payment-method-options-payplus-slim-apple-pay),
+body.payplus-slim-hide-apple-pay-list label[for="radio-control-wc-payment-method-options-payplus-slim-apple-pay"] {
     display: none !important;
 }
 
@@ -123,13 +139,15 @@ body.payplus-slim-hide-google-pay-list label[for="radio-control-wc-payment-metho
  * so the last option's own frame can own the radius. When Google Pay is that
  * last (hidden) option, restore the container bottom border instead.
  */
-body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control--highlight-checked--last-selected::after {
+body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control--highlight-checked--last-selected::after,
+body.payplus-slim-hide-apple-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control--highlight-checked--last-selected::after {
     border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent) !important;
     margin-bottom: 0 !important;
 }
 
 /* Also treat the last visible option as the visual last-child for option frames. */
-body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control-accordion-option:has(+ .wc-block-components-radio-control-accordion-option:last-child #radio-control-wc-payment-method-options-payplus-slim-google-pay)::after {
+body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control-accordion-option:has(+ .wc-block-components-radio-control-accordion-option:last-child #radio-control-wc-payment-method-options-payplus-slim-google-pay)::after,
+body.payplus-slim-hide-apple-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control-accordion-option:has(+ .wc-block-components-radio-control-accordion-option:last-child #radio-control-wc-payment-method-options-payplus-slim-apple-pay)::after {
     border-bottom-left-radius: 4px;
     border-bottom-right-radius: 4px;
     border-width: 1px;
@@ -138,6 +156,20 @@ body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-bl
 li.payment_method_payplus-slim-google-pay > input + label img,
 .payplus-slim-google-pay-label img,
 .payment_method_payplus-slim-google-pay img {
+    background: transparent;
+    border-radius: 0;
+    float: none;
+    height: 28px;
+    margin: 0;
+    max-height: 28px;
+    max-width: 28px;
+    padding: 0;
+    width: 28px;
+}
+
+li.payment_method_payplus-slim-apple-pay > input + label img,
+.payplus-slim-apple-pay-label img,
+.payment_method_payplus-slim-apple-pay img {
     background: transparent;
     border-radius: 0;
     float: none;
@@ -169,7 +201,36 @@ li.payment_method_payplus-slim-google-pay > input + label img,
     z-index: 99998;
 }
 
+.payplus-slim-apple-pay-floating {
+    align-items: center;
+    background: #000;
+    border: 2px solid #000;
+    border-radius: 50%;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    color: #fff;
+    cursor: pointer;
+    display: inline-flex;
+    height: 56px;
+    inset-inline-end: 20px;
+    justify-content: center;
+    padding: 0;
+    position: fixed;
+    top: 120px;
+    transition: opacity 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    width: 56px;
+    z-index: 99998;
+}
+
+body:has(.payplus-slim-google-pay-floating) .payplus-slim-apple-pay-floating {
+    top: 192px;
+}
+
 .payplus-slim-google-pay-floating:hover {
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+    transform: translateY(-1px) scale(1.03);
+}
+
+.payplus-slim-apple-pay-floating:hover {
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
     transform: translateY(-1px) scale(1.03);
 }
@@ -179,8 +240,19 @@ li.payment_method_payplus-slim-google-pay > input + label img,
     outline: 0;
 }
 
+.payplus-slim-apple-pay-floating:focus-visible {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000;
+    outline: 0;
+}
+
 .payplus-slim-google-pay-floating:disabled,
 .payplus-slim-google-pay-floating.is-processing {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.payplus-slim-apple-pay-floating:disabled,
+.payplus-slim-apple-pay-floating.is-processing {
     cursor: wait;
     opacity: 0.65;
 }
@@ -189,6 +261,16 @@ li.payment_method_payplus-slim-google-pay > input + label img,
     background: transparent;
     border-radius: 0;
     display: block;
+    height: 28px;
+    padding: 0;
+    width: 28px;
+}
+
+.payplus-slim-apple-pay-floating img {
+    background: transparent;
+    border-radius: 0;
+    display: block;
+    filter: invert(1);
     height: 28px;
     padding: 0;
     width: 28px;
@@ -236,21 +318,37 @@ li.payment_method_payplus-slim-google-pay > input + label img,
         width: 100%;
     }
 
+    .payplus-slim-apple-pay-popup-frame {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 90vh;
+        width: 100%;
+    }
+
     .payplus-slim-google-pay-popup-frame #pp_iframe,
-    .payplus-slim-google-pay-popup-frame .payplus-slim-payment-iframe {
+    .payplus-slim-google-pay-popup-frame .payplus-slim-payment-iframe,
+    .payplus-slim-apple-pay-popup-frame #pp_iframe,
+    .payplus-slim-apple-pay-popup-frame .payplus-slim-payment-iframe {
         flex: 1 1 auto;
         height: 100% !important;
         min-height: 90vh !important;
     }
 
-    .payplus-slim-google-pay-floating {
+    .payplus-slim-google-pay-floating,
+    .payplus-slim-apple-pay-floating {
         height: 52px;
         inset-inline-end: 12px;
         top: 88px;
         width: 52px;
     }
 
-    .payplus-slim-google-pay-floating img {
+    body:has(.payplus-slim-google-pay-floating) .payplus-slim-apple-pay-floating {
+        top: 152px;
+    }
+
+    .payplus-slim-google-pay-floating img,
+    .payplus-slim-apple-pay-floating img {
         height: 26px;
         width: 26px;
     }

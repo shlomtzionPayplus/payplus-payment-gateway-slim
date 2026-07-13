@@ -84,7 +84,8 @@
 
         if (
             gatewayId !== "payplus-slim" &&
-            gatewayId !== "payplus-slim-google-pay"
+            gatewayId !== "payplus-slim-google-pay" &&
+            gatewayId !== "payplus-slim-apple-pay"
         ) {
             gatewayId = "payplus-slim";
         }

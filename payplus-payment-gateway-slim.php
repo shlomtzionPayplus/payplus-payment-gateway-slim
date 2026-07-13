@@ -38,11 +38,13 @@ add_action('plugins_loaded', function () {
 
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay-gateway.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-menus.php';
 
     add_filter('woocommerce_payment_gateways', function (array $gateways): array {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
         $gateways[] = 'WC_PayPlus_Slim_Google_Pay_Gateway';
+        $gateways[] = 'WC_PayPlus_Slim_Apple_Pay_Gateway';
         return $gateways;
     });
 
@@ -55,7 +57,7 @@ add_action('plugins_loaded', function () {
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $section = isset($_GET['section']) ? sanitize_text_field(wp_unslash($_GET['section'])) : '';
-        if (!in_array($section, ['payplus-slim', 'payplus-slim-google-pay'], true)) {
+        if (!in_array($section, ['payplus-slim', 'payplus-slim-google-pay', 'payplus-slim-apple-pay'], true)) {
             return;
         }
 
@@ -86,7 +88,8 @@ add_action('plugins_loaded', function () {
         $available = $gateways->get_available_payment_gateways();
         if (isset($available['payplus-slim'])) {
             $available['payplus-slim']->enqueue_checkout_scripts(
-                isset($available['payplus-slim-google-pay'])
+                isset($available['payplus-slim-google-pay']),
+                isset($available['payplus-slim-apple-pay'])
             );
         }
     });
@@ -165,6 +168,7 @@ add_action('woocommerce_blocks_loaded', function () {
         function (Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry $registry) {
             $registry->register(new WC_PayPlus_Slim_Blocks());
             $registry->register(new WC_PayPlus_Slim_Google_Pay_Blocks());
+            $registry->register(new WC_PayPlus_Slim_Apple_Pay_Blocks());
         }
     );
 });

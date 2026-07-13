@@ -20,6 +20,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $google_pay_button_enabled;
     private bool $google_pay_in_list_enabled;
     private bool $google_pay_floating_button_enabled;
+    private bool $apple_pay_button_enabled;
+    private bool $apple_pay_in_list_enabled;
+    private bool $apple_pay_floating_button_enabled;
     private bool $show_hosted_amount;
     private bool $embedded_google_pay_enabled;
     private bool $embedded_apple_pay_enabled;
@@ -54,6 +57,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->google_pay_button_enabled = $this->get_option('enable_google_pay_button', 'no') === 'yes';
         $this->google_pay_in_list_enabled = $this->get_option('show_google_pay_in_payment_list', 'no') === 'yes';
         $this->google_pay_floating_button_enabled = $this->get_option('enable_google_pay_floating_button', 'yes') === 'yes';
+        $this->apple_pay_button_enabled = $this->get_option('enable_apple_pay_button', 'no') === 'yes';
+        $this->apple_pay_in_list_enabled = $this->get_option('show_apple_pay_in_payment_list', 'no') === 'yes';
+        $this->apple_pay_floating_button_enabled = $this->get_option('enable_apple_pay_floating_button', 'yes') === 'yes';
         $this->show_hosted_amount = $this->get_option('show_hosted_amount', 'yes') === 'yes';
         $this->embedded_google_pay_enabled = $this->get_option('embedded_enable_google_pay', 'no') === 'yes';
         $this->embedded_apple_pay_enabled = $this->get_option('embedded_enable_apple_pay', 'no') === 'yes';
@@ -370,6 +376,32 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'default'     => 'yes',
                 'class'       => 'payplus-slim-field-google-pay',
             ],
+            'enable_apple_pay_button' => [
+                'title'       => __('Apple Pay', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Enable Apple Pay on checkout', 'payplus-payment-gateway-slim'),
+                'description' => __('Uses the same PayPlus credentials and payment page while opening Apple Pay as the only available charge method.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+            ],
+            'show_apple_pay_in_payment_list' => [
+                'title'       => __('Apple Pay in Payment List', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Apple Pay in the checkout payment methods list', 'payplus-payment-gateway-slim'),
+                'description' => __('When disabled, Apple Pay stays available only through the floating button (if that option is enabled).', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+                'class'       => 'payplus-slim-field-apple-pay',
+            ],
+            'enable_apple_pay_floating_button' => [
+                'title'       => __('Floating Apple Pay Button', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show the fixed Apple Pay shortcut on checkout', 'payplus-payment-gateway-slim'),
+                'description' => __('Displays a fixed Apple Pay button near the top side of the checkout viewport. When Apple Pay is hidden from the payment list, this is the only checkout entry point.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
+                'class'       => 'payplus-slim-field-apple-pay',
+            ],
             'auto_load_apple_pay_script' => [
                 'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
@@ -444,7 +476,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     /**
      * Enqueue frontend assets for payment-page iframe modes.
      */
-    public function enqueue_checkout_scripts(bool $google_pay_available = false): void
+    public function enqueue_checkout_scripts(bool $google_pay_available = false, bool $apple_pay_available = false): void
     {
         if (!is_checkout()) {
             return;
@@ -459,12 +491,21 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
         $google_payment_page_enabled = $this->google_pay_button_enabled && $google_pay_available;
+        $apple_payment_page_enabled = $this->apple_pay_button_enabled && $apple_pay_available;
+        $wallet_payment_page_enabled = $google_payment_page_enabled || $apple_payment_page_enabled;
 
         // Keep the gateway available for the floating button, but hide it from the
         // visible payment methods list when that setting is off.
         if ($google_payment_page_enabled && !$this->google_pay_in_list_enabled) {
             add_filter('body_class', static function (array $classes): array {
                 $classes[] = 'payplus-slim-hide-google-pay-list';
+                return $classes;
+            });
+        }
+
+        if ($apple_payment_page_enabled && !$this->apple_pay_in_list_enabled) {
+            add_filter('body_class', static function (array $classes): array {
+                $classes[] = 'payplus-slim-hide-apple-pay-list';
                 return $classes;
             });
         }
@@ -494,8 +535,35 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         if (
+            $apple_payment_page_enabled
+            && $this->apple_pay_floating_button_enabled
+            && !is_order_received_page()
+            && !is_wc_endpoint_url('order-pay')
+        ) {
+            wp_enqueue_script(
+                'payplus-slim-apple-pay-floating',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-floating.js',
+                [],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.js'),
+                true
+            );
+            wp_localize_script(
+                'payplus-slim-apple-pay-floating',
+                'payplusSlimApplePayFloating',
+                [
+                    'gatewayId' => 'payplus-slim-apple-pay',
+                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
+                    'label'     => __('Pay with Apple Pay', 'payplus-payment-gateway-slim'),
+                ]
+            );
+        }
+
+        if (
             $this->auto_load_apple_pay_script
-            && in_array($this->display_mode, $payment_page_iframe_modes, true)
+            && (
+                in_array($this->display_mode, $payment_page_iframe_modes, true)
+                || $apple_payment_page_enabled
+            )
         ) {
             wp_enqueue_script(
                 'payplus-slim-apple-pay-payment-page',
@@ -517,7 +585,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             $this->prepare_hosted_checkout_context('classic');
             $this->enqueue_hosted_scripts();
-            if (!$google_payment_page_enabled) {
+            if (!$wallet_payment_page_enabled) {
                 return;
             }
         }
@@ -534,7 +602,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $uses_payment_page_iframe = in_array($checkout_display_mode, $payment_page_iframe_modes, true);
-        if (!$uses_payment_page_iframe && !$google_payment_page_enabled) {
+        if (!$uses_payment_page_iframe && !$wallet_payment_page_enabled) {
             return;
         }
 
