@@ -18,6 +18,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $hide_other_charge_methods;
     private bool $auto_load_apple_pay_script;
     private bool $google_pay_button_enabled;
+    private bool $google_pay_in_list_enabled;
     private bool $google_pay_floating_button_enabled;
     private bool $show_hosted_amount;
     private bool $embedded_google_pay_enabled;
@@ -51,6 +52,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->hide_other_charge_methods = in_array($hide_other_methods, ['yes', '1'], true);
         $this->auto_load_apple_pay_script = $this->get_option('auto_load_apple_pay_script', 'yes') === 'yes';
         $this->google_pay_button_enabled = $this->get_option('enable_google_pay_button', 'no') === 'yes';
+        $this->google_pay_in_list_enabled = $this->get_option('show_google_pay_in_payment_list', 'no') === 'yes';
         $this->google_pay_floating_button_enabled = $this->get_option('enable_google_pay_floating_button', 'yes') === 'yes';
         $this->show_hosted_amount = $this->get_option('show_hosted_amount', 'yes') === 'yes';
         $this->embedded_google_pay_enabled = $this->get_option('embedded_enable_google_pay', 'no') === 'yes';
@@ -343,20 +345,30 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('Separate checkout options and payment-page wallet helpers (not the buttons inside PayPlus Embedded).', 'payplus-payment-gateway-slim'),
             ],
             'enable_google_pay_button' => [
-                'title'       => __('Google Pay Payment-Page Button', 'payplus-payment-gateway-slim'),
+                'title'       => __('Google Pay', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
-                'label'       => __('Show Google Pay as a separate checkout payment option', 'payplus-payment-gateway-slim'),
+                'label'       => __('Enable Google Pay on checkout', 'payplus-payment-gateway-slim'),
                 'description' => __('Uses the same PayPlus credentials and payment page while opening Google Pay as the only available charge method.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'no',
+            ],
+            'show_google_pay_in_payment_list' => [
+                'title'       => __('Google Pay in Payment List', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Google Pay in the checkout payment methods list', 'payplus-payment-gateway-slim'),
+                'description' => __('When disabled, Google Pay stays available only through the floating button (if that option is enabled).', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+                'class'       => 'payplus-slim-field-google-pay',
             ],
             'enable_google_pay_floating_button' => [
                 'title'       => __('Floating Google Pay Button', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
                 'label'       => __('Show the fixed Google Pay shortcut on checkout', 'payplus-payment-gateway-slim'),
-                'description' => __('Displays a fixed Google Pay button near the top side of the checkout viewport. The normal Google Pay payment option remains available.', 'payplus-payment-gateway-slim'),
+                'description' => __('Displays a fixed Google Pay button near the top side of the checkout viewport. When Google Pay is hidden from the payment list, this is the only checkout entry point.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
+                'class'       => 'payplus-slim-field-google-pay',
             ],
             'auto_load_apple_pay_script' => [
                 'title'       => __('Automatically Load Apple Pay Payment Page Script', 'payplus-payment-gateway-slim'),
@@ -447,6 +459,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
         $google_payment_page_enabled = $this->google_pay_button_enabled && $google_pay_available;
+
+        // Keep the gateway available for the floating button, but hide it from the
+        // visible payment methods list when that setting is off.
+        if ($google_payment_page_enabled && !$this->google_pay_in_list_enabled) {
+            add_filter('body_class', static function (array $classes): array {
+                $classes[] = 'payplus-slim-hide-google-pay-list';
+                return $classes;
+            });
+        }
+
         if (
             $google_payment_page_enabled
             && $this->google_pay_floating_button_enabled

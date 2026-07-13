@@ -109,6 +109,32 @@ li.payment_method_payplus-slim-google-pay > input + label,
     gap: 0.5rem;
 }
 
+/* Google Pay stays selectable for the floating button, but hidden from the list. */
+body.payplus-slim-hide-google-pay-list li.payment_method_payplus-slim-google-pay,
+body.payplus-slim-hide-google-pay-list .wc-block-components-radio-control-accordion-option:has(#radio-control-wc-payment-method-options-payplus-slim-google-pay),
+body.payplus-slim-hide-google-pay-list .wc-block-components-radio-control__option:has(#radio-control-wc-payment-method-options-payplus-slim-google-pay),
+body.payplus-slim-hide-google-pay-list label[for="radio-control-wc-payment-method-options-payplus-slim-google-pay"] {
+    display: none !important;
+}
+
+/*
+ * Blocks draws the payment-list outline on the radio-control :after.
+ * Selecting the last method adds --last-selected, which removes border-bottom
+ * so the last option's own frame can own the radius. When Google Pay is that
+ * last (hidden) option, restore the container bottom border instead.
+ */
+body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control--highlight-checked--last-selected::after {
+    border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent) !important;
+    margin-bottom: 0 !important;
+}
+
+/* Also treat the last visible option as the visual last-child for option frames. */
+body.payplus-slim-hide-google-pay-list .wc-block-checkout__payment-method .wc-block-components-radio-control-accordion-option:has(+ .wc-block-components-radio-control-accordion-option:last-child #radio-control-wc-payment-method-options-payplus-slim-google-pay)::after {
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+    border-width: 1px;
+}
+
 li.payment_method_payplus-slim-google-pay > input + label img,
 .payplus-slim-google-pay-label img,
 .payment_method_payplus-slim-google-pay img {
@@ -200,6 +226,21 @@ li.payment_method_payplus-slim-google-pay > input + label img,
         flex: 1 1 auto;
         height: 100% !important;
         min-height: 100%;
+    }
+
+    .payplus-slim-google-pay-popup-frame {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 90vh;
+        width: 100%;
+    }
+
+    .payplus-slim-google-pay-popup-frame #pp_iframe,
+    .payplus-slim-google-pay-popup-frame .payplus-slim-payment-iframe {
+        flex: 1 1 auto;
+        height: 100% !important;
+        min-height: 90vh !important;
     }
 
     .payplus-slim-google-pay-floating {

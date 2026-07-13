@@ -34,6 +34,11 @@
 
         toggleRows($(".payplus-slim-field-production"), !isSandbox);
         toggleRows($(".payplus-slim-field-sandbox"), isSandbox);
+
+        var googlePayEnabled = $(
+            "#woocommerce_payplus-slim_enable_google_pay_button"
+        ).is(":checked");
+        toggleRows($(".payplus-slim-field-google-pay"), googlePayEnabled);
     }
 
     $(function () {
@@ -44,7 +49,7 @@
         syncVisibility();
         $(document.body).on(
             "change",
-            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode",
+            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button",
             syncVisibility
         );
     });
