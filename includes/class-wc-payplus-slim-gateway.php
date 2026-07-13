@@ -1533,6 +1533,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
 
         if ($order) {
+            $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             $order->update_meta_data('_payplus_slim_page_request_uid', $hosted_data['page_request_uid']);
             $order->save();
         }
@@ -1636,6 +1637,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $this->log_payment('update_hosted_page success | pruid=' . $page_request_uid, 'info', $order->get_id());
+        $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $order->update_meta_data('_payplus_slim_page_request_uid', $page_request_uid);
         $order->save();
 
@@ -2000,6 +2002,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return new WP_Error('api_rejected', $error_desc);
         }
 
+        $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $order->update_meta_data('_payplus_slim_page_request_uid', $body->data->page_request_uid ?? '');
         $order->save();
 
@@ -2180,12 +2183,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $data = $this->get_payment_response_snapshot();
         }
 
-        $fields = ['transaction_uid', 'page_request_uid', 'number', 'type', 'four_digits', 'brand_name'];
+        $fields = ['transaction_uid', 'page_request_uid', 'number', 'type', 'four_digits', 'brand_name', 'method'];
 
         foreach ($fields as $field) {
             if (!empty($data[$field])) {
                 $order->update_meta_data('_payplus_slim_' . $field, sanitize_text_field((string) $data[$field]));
             }
+        }
+
+        if (!empty($data['alternative_method_name']) && empty($data['method'])) {
+            $order->update_meta_data('_payplus_slim_method', sanitize_text_field((string) $data['alternative_method_name']));
         }
 
         if (!empty($data['transaction_uid'])) {
@@ -2307,7 +2314,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     private function save_ipn_meta(WC_Order $order, object $data): void
     {
-        $fields = ['transaction_uid', 'number', 'type', 'four_digits', 'brand_name', 'expiry_month', 'expiry_year', 'amount'];
+        $fields = ['transaction_uid', 'number', 'type', 'four_digits', 'brand_name', 'expiry_month', 'expiry_year', 'amount', 'method'];
 
         foreach ($fields as $field) {
             if (isset($data->$field)) {
@@ -2315,9 +2322,25 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             }
         }
 
+        $method = $data->method ?? $data->alternative_method_name ?? '';
+        if ($method !== '') {
+            $order->update_meta_data('_payplus_slim_method', sanitize_text_field((string) $method));
+        }
+
+        if (!empty($data->page_request_uid)) {
+            $order->update_meta_data('_payplus_slim_page_request_uid', sanitize_text_field((string) $data->page_request_uid));
+        }
+
+        $order->update_meta_data(
+            '_payplus_slim_response',
+            wp_json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        );
+
         if (isset($data->transaction_uid)) {
             $order->set_transaction_id($data->transaction_uid);
         }
+
+        $order->save();
     }
 
     private function complete_order(WC_Order $order, object $data, string $trigger = 'unknown'): void
@@ -2374,6 +2397,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $order->payment_complete($data->transaction_uid ?? '');
         } else {
             $order->update_status($this->successful_status, __('PayPlus payment confirmed. Voucher: ', 'payplus-payment-gateway-slim') . $number);
+        }
+
+        // First successful completion wins (return vs callback race).
+        if ($order->get_meta('_payplus_slim_completion_trigger') === '') {
+            $order->update_meta_data('_payplus_slim_completion_trigger', sanitize_key($trigger));
         }
 
         $order->save();

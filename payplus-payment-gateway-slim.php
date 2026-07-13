@@ -40,6 +40,7 @@ add_action('plugins_loaded', function () {
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-menus.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-order.php';
 
     add_filter('woocommerce_payment_gateways', function (array $gateways): array {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
@@ -49,6 +50,7 @@ add_action('plugins_loaded', function () {
     });
 
     WC_PayPlus_Slim_Admin_Menus::init();
+    WC_PayPlus_Slim_Admin_Order::init();
 
     add_action('admin_enqueue_scripts', function (string $hook): void {
         if ($hook !== 'woocommerce_page_wc-settings') {
