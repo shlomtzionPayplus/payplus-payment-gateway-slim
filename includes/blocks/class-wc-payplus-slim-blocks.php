@@ -154,6 +154,8 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
                 $data['enableGooglePay']  = ($this->settings['embedded_enable_google_pay'] ?? 'no') === 'yes';
                 $data['enableApplePay']   = ($this->settings['embedded_enable_apple_pay'] ?? 'no') === 'yes';
                 $data['showHostedAmount'] = ($this->settings['show_hosted_amount'] ?? 'yes') === 'yes';
+                $data['currencySymbol']   = get_woocommerce_currency_symbol();
+                $data['hostedAmount']     = WC()->cart ? WC()->cart->get_total('') : '';
             }
         }
 

@@ -1476,12 +1476,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             if ($cart->get_discount_total() > 0) {
                 $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
                 $items_total -= $discount;
+                // PayPlus validates amount against the sum of item prices.
+                // Coupon lines must use a negative price (same as the main plugin),
+                // not discount_type/discount_value on a positive line.
                 $items[] = [
-                    'name'           => __('Discount', 'payplus-payment-gateway-slim'),
-                    'quantity'       => 1,
-                    'price'          => $discount,
-                    'discount_type'  => 'amount',
-                    'discount_value' => $discount,
+                    'name'     => __('Discount', 'payplus-payment-gateway-slim'),
+                    'quantity' => 1,
+                    'price'    => -1 * $discount,
                 ];
             }
 
@@ -1874,12 +1875,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($cart->get_discount_total() > 0) {
             $discount = round((float) $cart->get_discount_total() + (float) $cart->get_discount_tax(), 2);
             $items_total -= $discount;
+            // PayPlus validates amount against the sum of item prices.
+            // Coupon lines must use a negative price (same as the main plugin),
+            // not discount_type/discount_value on a positive line.
             $items[] = [
-                'name'           => __('Discount', 'payplus-payment-gateway-slim'),
-                'quantity'       => 1,
-                'price'          => $discount,
-                'discount_type'  => 'amount',
-                'discount_value' => $discount,
+                'name'     => __('Discount', 'payplus-payment-gateway-slim'),
+                'quantity' => 1,
+                'price'    => -1 * $discount,
             ];
         }
 
@@ -2165,13 +2167,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $diff        = round($items_total - $order_total, 2);
 
         if ($diff > 0.01) {
+            // Negative price so item sum equals order total (PayPlus validation).
             $items[] = [
-                'name'           => __('Discount', 'payplus-payment-gateway-slim'),
-                'quantity'       => 1,
-                'price'          => $diff,
-                'discount_type'  => 'amount',
-                'discount_value' => $diff,
-                'vat_type'       => 0,
+                'name'     => __('Discount', 'payplus-payment-gateway-slim'),
+                'quantity' => 1,
+                'price'    => -1 * $diff,
+                'vat_type' => 0,
             ];
         } elseif ($diff < -0.01) {
             $items[] = [

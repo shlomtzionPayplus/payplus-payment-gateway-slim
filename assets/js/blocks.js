@@ -80,6 +80,9 @@
     const isRtl = !!gatewayData.isRtl;
     const enableGooglePay = !!gatewayData.enableGooglePay;
     const enableApplePay = !!gatewayData.enableApplePay;
+    const showHostedAmount = !!gatewayData.showHostedAmount;
+    const currencySymbol = decodeEntities(gatewayData.currencySymbol || "");
+    const initialHostedAmount = gatewayData.hostedAmount;
 
     // Set to true when PayPlus returns a server-side payment error so that the
     // NEXT time the Content component mounts (user switched away and back), a
@@ -249,6 +252,18 @@
 
     let hostedAmountUpdateQueue = Promise.resolve();
 
+    function updateAmountDisplay(amount) {
+        if (!showHostedAmount || typeof amount === "undefined" || amount === null) {
+            return;
+        }
+        const valueEl = document.getElementById("pp-hf-amount-value");
+        if (!valueEl) {
+            return;
+        }
+        const symbol = valueEl.getAttribute("data-currency") || currencySymbol || "";
+        valueEl.textContent = symbol + parseFloat(amount).toFixed(2);
+    }
+
     function updateHostedAmount(orderId) {
         let body = "action=payplus_slim_update_hosted&nonce=" + encodeURIComponent(confirmNonce);
         if (orderId) {
@@ -266,6 +281,17 @@
                     body,
                 })
                     .then((r) => r.json())
+                    .then((res) => {
+                        if (
+                            res &&
+                            res.success &&
+                            res.data &&
+                            typeof res.data.amount !== "undefined"
+                        ) {
+                            updateAmountDisplay(res.data.amount);
+                        }
+                        return res;
+                    })
                     .catch(() => null)
             );
 
@@ -433,6 +459,18 @@
                 } catch (e) {}
             });
             return unsubscribe;
+        }, []);
+
+        // Seed the amount bar from localized cart total (classic parity).
+        useEffect(() => {
+            if (
+                showHostedAmount &&
+                typeof initialHostedAmount !== "undefined" &&
+                initialHostedAmount !== null &&
+                initialHostedAmount !== ""
+            ) {
+                updateAmountDisplay(initialHostedAmount);
+            }
         }, []);
 
         // Render the hosted fields HTML structure (mirrors templates/hosted-fields.php)
@@ -658,6 +696,29 @@
                                     ...installmentOptions
                                 )
                             ),
+                            showHostedAmount &&
+                                createElement(
+                                    "div",
+                                    { id: "pp-hf-amount-bar" },
+                                    createElement(
+                                        "span",
+                                        { id: "pp-hf-amount-label" },
+                                        __("Total", "payplus-payment-gateway-slim")
+                                    ),
+                                    createElement(
+                                        "span",
+                                        {
+                                            id: "pp-hf-amount-value",
+                                            "data-currency": currencySymbol,
+                                        },
+                                        currencySymbol +
+                                            (typeof initialHostedAmount !== "undefined" &&
+                                            initialHostedAmount !== null &&
+                                            initialHostedAmount !== ""
+                                                ? parseFloat(initialHostedAmount).toFixed(2)
+                                                : "0.00")
+                                    )
+                                ),
                             // Footer (same structure as classic template)
                             createElement(
                                 "div",
@@ -772,6 +833,9 @@
             regenerateHostedPage().then((res) => {
                 if (res && res.success && res.data) {
                     hostedData = res.data;
+                    if (typeof res.data.amount !== "undefined") {
+                        updateAmountDisplay(res.data.amount);
+                    }
                     setSdkKey((k) => k + 1);
                     setError("");
                 } else {
