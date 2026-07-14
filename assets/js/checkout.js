@@ -52,12 +52,35 @@
     );
 
     function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, mode, gatewayId) {
+        ensureApplePayBridge();
+
         if (mode === "inline") {
             openInline(paymentUrl, orderReceivedUrl, orderId, gatewayId);
             return;
         }
 
         openPopup(paymentUrl, orderReceivedUrl, orderId);
+    }
+
+    function ensureApplePayBridge() {
+        if (window.canMakeApplePayPayment || document.getElementById("payplus-slim-apple-pay-bridge")) {
+            return;
+        }
+
+        var scriptUrl =
+            (payplusSlim && payplusSlim.applePayScriptUrl) ||
+            (window.payplusSlimApplePayBridge &&
+                window.payplusSlimApplePayBridge.scriptUrl);
+
+        if (!scriptUrl) {
+            return;
+        }
+
+        var script = document.createElement("script");
+        script.id = "payplus-slim-apple-pay-bridge";
+        script.src = scriptUrl;
+        script.async = true;
+        document.head.appendChild(script);
     }
 
     function createIframe(paymentUrl) {

@@ -102,6 +102,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'iframeHeight' => (int) ($this->settings['iframe_height'] ?? 600),
             'ajaxUrl'      => admin_url('admin-ajax.php'),
             'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
+            'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
             'creditCardLabel' => __('Credit card', 'payplus-payment-gateway-slim'),
             'poweredByLabel'  => __('Powered by', 'payplus-payment-gateway-slim'),
             'payplusLogoUrl'  => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png',
@@ -301,6 +302,7 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'ajaxUrl'          => admin_url('admin-ajax.php'),
             'pollNonce'        => wp_create_nonce('payplus_slim_poll'),
             'googlePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
+            'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
         ];
     }
 
@@ -371,8 +373,9 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'displayMode'     => $this->get_display_mode(),
             'iframeHeight'    => (int) ($this->settings['iframe_height'] ?? 600),
             'ajaxUrl'         => admin_url('admin-ajax.php'),
-            'pollNonce'       => wp_create_nonce('payplus_slim_poll'),
-            'applePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
+            'pollNonce'         => wp_create_nonce('payplus_slim_poll'),
+            'applePayIconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
+            'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
         ];
     }
 

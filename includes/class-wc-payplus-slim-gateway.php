@@ -565,11 +565,29 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 || $apple_payment_page_enabled
             )
         ) {
+            WC_PayPlus_Slim_Apple_Pay::deploy_domain_association();
+
             wp_enqueue_script(
                 'payplus-slim-apple-pay-payment-page',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayeScriptV2.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.js',
                 ['jquery'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayeScriptV2.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.js'),
+                true
+            );
+            wp_localize_script(
+                'payplus-slim-apple-pay-payment-page',
+                'payplusSlimApplePayBridge',
+                [
+                    'scriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
+                    'debug'     => $this->logging_enabled,
+                ]
+            );
+
+            wp_enqueue_script(
+                'payplus-slim-apple-pay-debug',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-debug.js',
+                ['payplus-slim-apple-pay-payment-page'],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-debug.js'),
                 true
             );
         }
@@ -624,10 +642,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
 
         wp_localize_script('payplus-slim-checkout', 'payplusSlim', [
-            'ajaxUrl'      => admin_url('admin-ajax.php'),
-            'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
-            'iframeHeight' => $this->iframe_height,
-            'displayMode'  => $checkout_display_mode,
+            'ajaxUrl'           => admin_url('admin-ajax.php'),
+            'pollNonce'         => wp_create_nonce('payplus_slim_poll'),
+            'iframeHeight'      => $this->iframe_height,
+            'displayMode'       => $checkout_display_mode,
+            'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
         ]);
     }
 
@@ -952,6 +971,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     id="pp_iframe"
                     src="<?php echo esc_url($url); ?>"
                     style="width:100%;height:<?php echo esc_attr($height); ?>px;border:none;display:block;"
+                    allow="payment *"
                     allowpaymentrequest>
                 </iframe>
             </div>

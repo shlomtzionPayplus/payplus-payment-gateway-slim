@@ -23,6 +23,30 @@
     const displayMode = gatewayData.displayMode || "redirect";
     const iframeHeight = gatewayData.iframeHeight || 600;
 
+    const ensureApplePayBridge = () => {
+        if (
+            window.canMakeApplePayPayment ||
+            document.getElementById("payplus-slim-apple-pay-bridge")
+        ) {
+            return;
+        }
+
+        const scriptUrl =
+            gatewayData.applePayScriptUrl ||
+            (window.payplusSlimApplePayBridge &&
+                window.payplusSlimApplePayBridge.scriptUrl);
+
+        if (!scriptUrl) {
+            return;
+        }
+
+        const script = document.createElement("script");
+        script.id = "payplus-slim-apple-pay-bridge";
+        script.src = scriptUrl;
+        script.async = true;
+        document.head.appendChild(script);
+    };
+
     const pollForCompletion = (orderId, orderReceivedUrl) => {
         if (!orderId) return () => {};
 
@@ -48,6 +72,10 @@
     };
 
     const PaymentIframe = ({ paymentUrl, orderReceivedUrl, orderId, className }) => {
+        useEffect(() => {
+            ensureApplePayBridge();
+        }, []);
+
         useEffect(
             () => pollForCompletion(orderId, orderReceivedUrl),
             [orderId, orderReceivedUrl]
