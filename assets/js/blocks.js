@@ -730,6 +730,7 @@
         const [popupData, setPopupData] = useState(null);
         const hfRef = useRef(null);
         const pendingOrderIdRef = useRef(null);
+        const confirmInFlightRef = useRef(false);
         const inlinePaymentOpenRef = useRef(false);
         const inlineCartRevisionRef = useRef("");
         const [error, setError] = useState("");
@@ -865,6 +866,11 @@
                     // Use order ID from WC response, not SDK's more_info (which is a cart hash)
                     const orderId = pendingOrderIdRef.current || detail.data.more_info;
 
+                    if (confirmInFlightRef.current) {
+                        return;
+                    }
+                    confirmInFlightRef.current = true;
+
                     fetch(ajaxUrl, {
                         method: "POST",
                         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -882,19 +888,25 @@
                         .then((res) => {
                             if (res.success && res.data.redirect) {
                                 window.location.href = res.data.redirect;
-                            } else {
-                                setError(
-                                    res.data
-                                        ? res.data.message
-                                        : __(
-                                              "Payment verification failed.",
-                                              "payplus-payment-gateway-slim"
-                                          )
-                                );
-                                resetEmbeddedCheckout();
+                                return;
                             }
+                            confirmInFlightRef.current = false;
+                            setError(
+                                res.data
+                                    ? res.data.message
+                                    : __(
+                                          "Payment verification failed.",
+                                          "payplus-payment-gateway-slim"
+                                      )
+                            );
+                            resetEmbeddedCheckout();
                         })
                         .catch(() => {
+                            // SDK top-redirect / page unload can abort fetch mid-flight.
+                            if (document.visibilityState === "hidden") {
+                                return;
+                            }
+                            confirmInFlightRef.current = false;
                             setError(
                                 __(
                                     "Error verifying payment.",

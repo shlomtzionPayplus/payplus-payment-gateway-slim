@@ -35,6 +35,7 @@
     var yearLabel = isRtl ? 'שנה' : 'Year';
     var expiryPlaceholder = isRtl ? yearLabel + ' / ' + monthLabel : monthLabel + ' / ' + yearLabel;
     var paymentSubmitted = false;
+    var confirmInFlight = false;
     var hf = null;
     var mountInProgress = null;
     var sdkInitialized = false;
@@ -90,6 +91,7 @@
 
     function stopPaymentProcessing() {
         paymentSubmitted = false;
+        confirmInFlight = false;
         hideProcessingOverlay();
         resetButton();
     }
@@ -572,6 +574,15 @@
                 // Use order ID from WC's process_payment response, not SDK's more_info
                 var orderId = pendingOrderId || detail.data.more_info;
 
+                // SDK may also top-navigate to the return URL (redirect/_top). Guard
+                // against duplicate confirms and ignore aborted XHRs so we don't
+                // flash "Error verifying payment" during a successful redirect.
+                if (confirmInFlight) {
+                    log('pp_responseFromServer: confirm already in flight — ignoring duplicate');
+                    return;
+                }
+                confirmInFlight = true;
+
                 $.ajax({
                     type: 'POST',
                     url: config.ajaxUrl,
@@ -586,12 +597,21 @@
                     success: function (res) {
                         if (res.success && res.data.redirect) {
                             window.location.href = res.data.redirect;
-                        } else {
-                            showFieldError(res.data ? res.data.message : 'Payment verification failed.');
-                            stopPaymentProcessing();
+                            return;
                         }
+                        confirmInFlight = false;
+                        showFieldError(res.data ? res.data.message : 'Payment verification failed.');
+                        stopPaymentProcessing();
                     },
-                    error: function () {
+                    error: function (xhr, textStatus) {
+                        if (
+                            textStatus === 'abort' ||
+                            document.visibilityState === 'hidden'
+                        ) {
+                            log('pp_responseFromServer: confirm request ended during redirect (' + textStatus + ') — ignoring');
+                            return;
+                        }
+                        confirmInFlight = false;
                         showFieldError(isRtl ? 'שגיאה באימות התשלום.' : 'Error verifying payment.');
                         stopPaymentProcessing();
                     }

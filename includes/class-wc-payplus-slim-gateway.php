@@ -1755,7 +1755,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $this->run_ipn_verification($order, 'hosted_confirm');
 
-        if ($this->order_is_finalized($order)) {
+        // complete_order() may update a freshly loaded WC_Order instance after the
+        // order cache is cleared by intermediate saves. Always re-read before
+        // deciding whether confirmation succeeded. A short retry covers the
+        // concurrent confirm/return race where another request holds the lock.
+        $order = null;
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $order = wc_get_order($order_id);
+            if ($order && $this->order_is_finalized($order)) {
+                break;
+            }
+            if ($attempt < 4) {
+                usleep(200000); // 200ms
+            }
+        }
+
+        if ($order && $this->order_is_finalized($order)) {
             $this->log_payment_page_response($order_id, 'hosted_confirm', 'success', [
                 'final_status' => $order->get_status(),
             ]);
@@ -1766,7 +1781,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ]);
         } else {
             $this->log_payment_page_response($order_id, 'hosted_confirm', 'failed', [
-                'final_status' => $order->get_status(),
+                'final_status' => $order ? $order->get_status() : 'missing',
                 'reason'       => 'IPN did not finalize order',
             ]);
             $this->log_payment('confirm_hosted_payment failed | IPN did not finalize order', 'error', $order_id);
@@ -2307,12 +2322,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $this->log_to_source($log_source, 'IPN verified', 'info', $order_id);
             $this->save_ipn_meta($order, $body->data);
             $this->complete_order($order, $body->data, $trigger);
+
+            // Prefer the persisted status — complete_order may have worked on a
+            // reloaded order instance after cache invalidation.
+            $order_after = wc_get_order($order_id);
             $this->log_to_source(
                 $log_source,
                 sprintf(
                     'IPN verification completed | status_before=%1$s | status_after=%2$s',
                     $status_before,
-                    $order->get_status()
+                    $order_after ? $order_after->get_status() : 'missing'
                 ),
                 'info',
                 $order_id
