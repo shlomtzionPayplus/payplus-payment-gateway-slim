@@ -536,9 +536,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         ) {
             wp_enqueue_script(
                 'payplus-slim-google-pay-floating',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.min.js',
                 [],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.min.js'),
                 true
             );
             wp_localize_script(
@@ -560,9 +560,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         ) {
             wp_enqueue_script(
                 'payplus-slim-apple-pay-floating',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-floating.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-floating.min.js',
                 [],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.min.js'),
                 true
             );
             wp_localize_script(
@@ -587,9 +587,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             wp_enqueue_script(
                 'payplus-slim-apple-pay-payment-page',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.min.js',
                 ['jquery'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.min.js'),
                 true
             );
             wp_localize_script(
@@ -603,9 +603,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             wp_enqueue_script(
                 'payplus-slim-apple-pay-debug',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-debug.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-debug.min.js',
                 ['payplus-slim-apple-pay-payment-page'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-debug.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-debug.min.js'),
                 true
             );
         }
@@ -648,9 +648,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         wp_enqueue_script(
             'payplus-slim-checkout',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.min.js',
             ['jquery', 'wp-i18n'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/checkout.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/checkout.min.js'),
             true
         );
         wp_set_script_translations(
@@ -700,9 +700,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         wp_enqueue_script(
             'payplus-slim-hosted',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/hosted-fields.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/hosted-fields.min.js',
             ['jquery', 'wp-i18n', 'payplus-slim-sdk'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/hosted-fields.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/hosted-fields.min.js'),
             true
         );
         wp_set_script_translations(

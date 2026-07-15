@@ -77,9 +77,9 @@ add_action('plugins_loaded', function () {
         if ($section === 'payplus-slim') {
             wp_enqueue_script(
                 'payplus-slim-admin-settings',
-                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/admin-settings.js',
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/admin-settings.min.js',
                 ['jquery'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/admin-settings.js'),
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/admin-settings.min.js'),
                 true
             );
             wp_localize_script(

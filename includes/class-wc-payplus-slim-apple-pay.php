@@ -91,8 +91,8 @@ class WC_PayPlus_Slim_Apple_Pay
 
     public static function get_bridge_script_url(): string
     {
-        return PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.js?ver='
-            . rawurlencode((string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.js'));
+        return PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.min.js?ver='
+            . rawurlencode((string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.min.js'));
     }
 
     public static function admin_notices(): void

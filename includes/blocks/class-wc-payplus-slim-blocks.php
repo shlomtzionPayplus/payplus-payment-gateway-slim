@@ -43,7 +43,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
     public function get_payment_method_script_handles(): array
     {
         $handle    = 'payplus-slim-blocks';
-        $asset_url = PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/blocks.js';
+        $asset_url = PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/blocks.min.js';
         $display_mode = $this->get_display_mode();
 
         $deps = ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-html-entities', 'wp-data', 'wp-i18n', 'wc-blocks-data-store'];
@@ -70,7 +70,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             $handle,
             $asset_url,
             $deps,
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/blocks.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/blocks.min.js'),
             true
         );
         wp_set_script_translations(
@@ -271,9 +271,9 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
 
         wp_register_script(
             $handle,
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-blocks.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-blocks.min.js',
             ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-blocks.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-blocks.min.js'),
             true
         );
         wp_set_script_translations(
@@ -344,9 +344,9 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
 
         wp_register_script(
             $handle,
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-blocks.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-blocks.min.js',
             ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-blocks.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-blocks.min.js'),
             true
         );
         wp_set_script_translations(
@@ -418,16 +418,16 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
     {
         wp_register_script(
             'payplus-slim-express-protocol',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.min.js',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.min.js'),
             true
         );
 
         $handle = 'payplus-slim-express-google-pay-blocks';
         wp_register_script(
             $handle,
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-google-pay-blocks.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-google-pay-blocks.min.js',
             [
                 'payplus-slim-express-protocol',
                 'wc-blocks-registry',
@@ -435,7 +435,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
                 'wp-element',
                 'wp-i18n',
             ],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-google-pay-blocks.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-google-pay-blocks.min.js'),
             true
         );
         wp_set_script_translations(

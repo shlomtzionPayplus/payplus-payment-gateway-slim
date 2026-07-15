@@ -100,17 +100,17 @@ class WC_PayPlus_Slim_Express_Checkout
 
         wp_register_script(
             'payplus-slim-express-protocol',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.min.js',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.min.js'),
             true
         );
 
         wp_enqueue_script(
             'payplus-slim-express',
-            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-checkout.js',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-checkout.min.js',
             ['payplus-slim-express-protocol'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-checkout.js'),
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-checkout.min.js'),
             true
         );
 
