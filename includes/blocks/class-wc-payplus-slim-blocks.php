@@ -391,3 +391,78 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
         return 'popup_iframe';
     }
 }
+
+/**
+ * WooCommerce Blocks express payment method for PayPlus OCC Google Pay.
+ * Uses registerExpressPaymentMethod (not registerPaymentMethod).
+ */
+class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodType
+{
+    protected $name = 'payplus-slim-express-google-pay';
+
+    public function initialize(): void
+    {
+        $this->settings = get_option('woocommerce_payplus-slim_settings', []);
+    }
+
+    public function is_active(): bool
+    {
+        if (($this->settings['enabled'] ?? 'no') !== 'yes') {
+            return false;
+        }
+
+        return ($this->settings['express_enable_google_pay'] ?? 'no') === 'yes';
+    }
+
+    public function get_payment_method_script_handles(): array
+    {
+        wp_register_script(
+            'payplus-slim-express-protocol',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.js',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.js'),
+            true
+        );
+
+        $handle = 'payplus-slim-express-google-pay-blocks';
+        wp_register_script(
+            $handle,
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-google-pay-blocks.js',
+            [
+                'payplus-slim-express-protocol',
+                'wc-blocks-registry',
+                'wc-settings',
+                'wp-element',
+                'wp-i18n',
+            ],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-google-pay-blocks.js'),
+            true
+        );
+        wp_set_script_translations(
+            $handle,
+            'payplus-payment-gateway-slim',
+            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+        );
+
+        wp_register_style(
+            'payplus-slim-express',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/express-checkout.css',
+            [],
+            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/express-checkout.css')
+        );
+        wp_enqueue_style('payplus-slim-express');
+
+        return [$handle];
+    }
+
+    public function get_payment_method_data(): array
+    {
+        $data = WC_PayPlus_Slim_Express_Checkout::get_script_data();
+        $data['title']       = __('Google Pay', 'payplus-payment-gateway-slim');
+        $data['description'] = __('Pay quickly with Google Pay.', 'payplus-payment-gateway-slim');
+        $data['supports']    = ['products'];
+        $data['enabled']     = $this->is_active();
+
+        return $data;
+    }
+}

@@ -46,12 +46,69 @@
         toggleRows($(".payplus-slim-field-apple-pay"), applePayEnabled);
     }
 
+    function bindExpressGooglePayInit() {
+        var $checkbox = $("#woocommerce_payplus-slim_express_enable_google_pay");
+        if (!$checkbox.length || !window.payplusSlimAdmin) {
+            return;
+        }
+
+        $checkbox.on("change", function (event) {
+            event.preventDefault();
+            var $self = $(this);
+            var checked = $self.prop("checked");
+            var $error = $(".error-express-checkout");
+            var $loading = $(".loading-express");
+
+            $error.html("");
+            if (!checked) {
+                return;
+            }
+
+            $loading.fadeIn();
+            $.ajax({
+                type: "post",
+                dataType: "json",
+                url: window.payplusSlimAdmin.ajaxUrl,
+                data: {
+                    action: "payplus_slim_express_initialized",
+                    method: "google-pay",
+                    nonce: window.payplusSlimAdmin.nonce,
+                },
+                success: function (response) {
+                    $loading.fadeOut();
+                    if (!response || !response.status) {
+                        var description =
+                            (response &&
+                                response.response_initialized &&
+                                response.response_initialized.results &&
+                                response.response_initialized.results.description) ||
+                            "Express Checkout initialization failed";
+                        if (description && typeof description === "object") {
+                            description =
+                                description.description || JSON.stringify(description);
+                        }
+                        $error.html("<b>PayPlus error: </b>" + description);
+                        $self.prop("checked", false);
+                    }
+                },
+                error: function () {
+                    $loading.fadeOut();
+                    $error.html(
+                        "<b>PayPlus error: </b>Could not reach PayPlus to initialize Google Pay."
+                    );
+                    $self.prop("checked", false);
+                },
+            });
+        });
+    }
+
     $(function () {
         if (!$("#woocommerce_payplus-slim_display_mode").length) {
             return;
         }
 
         syncVisibility();
+        bindExpressGooglePayInit();
         $(document.body).on(
             "change",
             "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button",
