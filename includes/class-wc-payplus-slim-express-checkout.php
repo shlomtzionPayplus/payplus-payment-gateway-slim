@@ -106,10 +106,12 @@ class WC_PayPlus_Slim_Express_Checkout
             true
         );
 
+        $gpay_avail = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
+
         wp_enqueue_script(
             'payplus-slim-express',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-checkout.min.js',
-            ['payplus-slim-express-protocol'],
+            ['payplus-slim-express-protocol', $gpay_avail],
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-checkout.min.js'),
             true
         );

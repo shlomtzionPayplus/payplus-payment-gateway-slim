@@ -75,9 +75,19 @@
         ),
         content: createElement(ExpressContent),
         edit: createElement(ExpressContent),
-        canMakePayment: () =>
-            !!gatewayData.enabled &&
-            !window.payplusSlimExpressProtocol.isFacebookApp(),
+        // Google Pay availability via isReadyToPay (async Promise).
+        canMakePayment: () => {
+            if (
+                !gatewayData.enabled ||
+                window.payplusSlimExpressProtocol.isFacebookApp()
+            ) {
+                return false;
+            }
+            if (typeof window.payplusSlimGooglePayCanMakePayment !== "function") {
+                return false;
+            }
+            return window.payplusSlimGooglePayCanMakePayment();
+        },
         supports: {
             features: gatewayData.supports || ["products"],
             style: [],

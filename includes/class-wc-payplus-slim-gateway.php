@@ -528,33 +528,44 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             });
         }
 
+        // Availability is decided client-side via Google isReadyToPay / Payment
+        // Request. Enqueue whenever Google Pay is enabled so the payment-list
+        // entry can be hidden when unsupported; floating only mounts when its
+        // setting is on.
         if (
             $google_payment_page_enabled
-            && $this->google_pay_floating_button_enabled
             && !is_order_received_page()
             && !is_wc_endpoint_url('order-pay')
         ) {
+            $gpay_avail_handle = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
+
             wp_enqueue_script(
                 'payplus-slim-google-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.min.js',
-                [],
+                [$gpay_avail_handle],
                 (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.min.js'),
                 true
             );
-            wp_localize_script(
-                'payplus-slim-google-pay-floating',
-                'payplusSlimGooglePayFloating',
-                [
-                    'gatewayId' => 'payplus-slim-google-pay',
-                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
-                    'label'     => __('Pay with Google Pay', 'payplus-payment-gateway-slim'),
-                ]
-            );
+
+            if ($this->google_pay_floating_button_enabled) {
+                wp_localize_script(
+                    'payplus-slim-google-pay-floating',
+                    'payplusSlimGooglePayFloating',
+                    [
+                        'gatewayId' => 'payplus-slim-google-pay',
+                        'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
+                        'label'     => __('Pay with Google Pay', 'payplus-payment-gateway-slim'),
+                    ]
+                );
+            }
         }
 
+        // Availability is decided client-side via ApplePaySession.canMakePayments().
+        // Enqueue whenever Apple Pay is enabled so the payment-list entry can be
+        // hidden on unsupported browsers; the floating button only mounts when
+        // its setting is on.
         if (
             $apple_payment_page_enabled
-            && $this->apple_pay_floating_button_enabled
             && !is_order_received_page()
             && !is_wc_endpoint_url('order-pay')
         ) {
@@ -565,15 +576,18 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.min.js'),
                 true
             );
-            wp_localize_script(
-                'payplus-slim-apple-pay-floating',
-                'payplusSlimApplePayFloating',
-                [
-                    'gatewayId' => 'payplus-slim-apple-pay',
-                    'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
-                    'label'     => __('Pay with Apple Pay', 'payplus-payment-gateway-slim'),
-                ]
-            );
+
+            if ($this->apple_pay_floating_button_enabled) {
+                wp_localize_script(
+                    'payplus-slim-apple-pay-floating',
+                    'payplusSlimApplePayFloating',
+                    [
+                        'gatewayId' => 'payplus-slim-apple-pay',
+                        'iconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
+                        'label'     => __('Pay with Apple Pay', 'payplus-payment-gateway-slim'),
+                    ]
+                );
+            }
         }
 
         if (
@@ -698,10 +712,15 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             true
         );
 
+        $hosted_deps = ['jquery', 'wp-i18n', 'payplus-slim-sdk'];
+        if ($this->embedded_google_pay_enabled) {
+            $hosted_deps[] = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
+        }
+
         wp_enqueue_script(
             'payplus-slim-hosted',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/hosted-fields.min.js',
-            ['jquery', 'wp-i18n', 'payplus-slim-sdk'],
+            $hosted_deps,
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/hosted-fields.min.js'),
             true
         );
@@ -2457,9 +2476,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $log_source    = $trigger === 'callback' ? 'payplus-slim-callback' : 'payplus-slim-payment';
         $order_id      = $order->get_id();
 
-        // WooCommerce PayPal pattern: never complete an already-paid order.
-        // Stripe pattern: take a short-lived lock so concurrent return + callback
-        // cannot both pass the status check during the IPN round-trip.
+        // Never complete an already-paid order. Take a short-lived lock so
+        // concurrent return + callback cannot both pass the status check during
+        // the IPN round-trip.
         if ($this->lock_order_payment($order_id)) {
             $this->log_to_source(
                 $log_source,
@@ -2544,7 +2563,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * Acquire a short-lived payment lock for concurrent return + callback.
-     * Same idea as WooCommerce Stripe's lock_order_payment().
      * Uses add_option() so acquisition is atomic at the database level.
      *
      * @return bool True if the order is already locked (caller must abort).

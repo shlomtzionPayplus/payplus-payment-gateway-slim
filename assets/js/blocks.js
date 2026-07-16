@@ -78,8 +78,20 @@
     const confirmNonce = gatewayData.confirmNonce || "";
     const maxInstallments = gatewayData.maxInstallments || 1;
     const isRtl = !!gatewayData.isRtl;
-    const enableGooglePay = !!gatewayData.enableGooglePay;
-    const enableApplePay = !!gatewayData.enableApplePay;
+    const enableGooglePaySetting = !!gatewayData.enableGooglePay;
+    // Apple Pay: ApplePaySession.canMakePayments() — no UA sniffing.
+    const canMakeApplePayPayments = () => {
+        try {
+            return !!(
+                window.ApplePaySession &&
+                typeof window.ApplePaySession.canMakePayments === "function" &&
+                window.ApplePaySession.canMakePayments()
+            );
+        } catch (e) {
+            return false;
+        }
+    };
+    const enableApplePay = !!gatewayData.enableApplePay && canMakeApplePayPayments();
     const showHostedAmount = !!gatewayData.showHostedAmount;
     const currencySymbol = decodeEntities(gatewayData.currencySymbol || "");
     const initialHostedAmount = gatewayData.hostedAmount;
@@ -306,7 +318,7 @@
         }).then((r) => r.json());
     }
 
-    function initSdkInstance(hf, direction, expiryPlaceholder) {
+    function initSdkInstance(hf, direction, expiryPlaceholder, enableGooglePay) {
         hf.SetMainFields({
             cc: {
                 elmSelector: "#cc",
@@ -349,6 +361,11 @@
 
         if (enableGooglePay) {
             hf.SetGooglePay("#googlePayButton");
+        } else {
+            const gpayEl = document.getElementById("googlePayButton");
+            if (gpayEl) {
+                gpayEl.remove();
+            }
         }
         if (enableApplePay) {
             hf.SetApplePay("#applePayButton");
@@ -368,6 +385,10 @@
         const containerRef = useRef(null);
         const sdkInitialized = useRef(false);
         const lastCartTotal = useRef(null);
+        const [enableGooglePay, setEnableGooglePay] = useState(false);
+        const [googlePayChecked, setGooglePayChecked] = useState(
+            !enableGooglePaySetting
+        );
 
         const direction = isRtl ? "right" : "left";
         const opposite = isRtl ? "left" : "right";
@@ -377,8 +398,33 @@
             ? yearLabel + " / " + monthLabel
             : monthLabel + " / " + yearLabel;
 
-        // Initialize SDK on mount
         useEffect(() => {
+            if (!enableGooglePaySetting) {
+                setEnableGooglePay(false);
+                setGooglePayChecked(true);
+                return;
+            }
+
+            let cancelled = false;
+            const check =
+                typeof window.payplusSlimGooglePayCanMakePayment === "function"
+                    ? window.payplusSlimGooglePayCanMakePayment()
+                    : Promise.resolve(false);
+
+            check.then((ok) => {
+                if (cancelled) return;
+                setEnableGooglePay(!!ok);
+                setGooglePayChecked(true);
+            });
+
+            return () => {
+                cancelled = true;
+            };
+        }, []);
+
+        // Initialize SDK on mount (after Google Pay availability is known).
+        useEffect(() => {
+            if (!googlePayChecked) return;
             if (sdkInitialized.current) return;
             if (!containerRef.current) return;
             if (!hostedData || !hostedData.hosted_fields_uuid) return;
@@ -391,7 +437,7 @@
             sdkInitialized.current = true;
 
             const hf = new PayPlusHostedFieldsDom();
-            initSdkInstance(hf, direction, expiryPlaceholder);
+            initSdkInstance(hf, direction, expiryPlaceholder, enableGooglePay);
 
             let mounted = true;
             let revealTimer = null;
@@ -443,7 +489,7 @@
                     window.clearTimeout(revealTimer);
                 }
             };
-        }, [sdkKey]);
+        }, [sdkKey, googlePayChecked, enableGooglePay]);
 
         // Subscribe to cart total changes and update the hosted page amount
         useEffect(() => {

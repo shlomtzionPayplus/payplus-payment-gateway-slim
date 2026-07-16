@@ -23,6 +23,19 @@
     const displayMode = gatewayData.displayMode || "redirect";
     const iframeHeight = gatewayData.iframeHeight || 600;
 
+    // Show only when the browser reports Apple Pay is usable.
+    const canMakeApplePayPayments = () => {
+        try {
+            return !!(
+                window.ApplePaySession &&
+                typeof window.ApplePaySession.canMakePayments === "function" &&
+                window.ApplePaySession.canMakePayments()
+            );
+        } catch (e) {
+            return false;
+        }
+    };
+
     const ensureApplePayBridge = () => {
         if (
             window.canMakeApplePayPayment ||
@@ -344,7 +357,7 @@
         edit: createElement(() =>
             description ? createElement("p", null, description) : null
         ),
-        canMakePayment: () => true,
+        canMakePayment: () => canMakeApplePayPayments(),
         ariaLabel: title,
         supports: {
             features: gatewayData.supports || ["products"],

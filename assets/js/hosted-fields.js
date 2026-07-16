@@ -28,8 +28,21 @@
     var config = payplusHosted;
     var hostedData = config.hostedResponse;
     var isRtl = !!config.isRtl;
-    var enableGooglePay = !!config.enableGooglePay;
-    var enableApplePay = !!config.enableApplePay;
+    var enableGooglePaySetting = !!config.enableGooglePay;
+    var enableGooglePay = false; // resolved via Google isReadyToPay
+    // Apple Pay: ApplePaySession.canMakePayments() — no UA sniffing.
+    var canMakeApplePayPayments = (function () {
+        try {
+            return !!(
+                window.ApplePaySession &&
+                typeof window.ApplePaySession.canMakePayments === "function" &&
+                window.ApplePaySession.canMakePayments()
+            );
+        } catch (e) {
+            return false;
+        }
+    })();
+    var enableApplePay = !!config.enableApplePay && canMakeApplePayPayments;
     var direction = isRtl ? 'right' : 'left';
     var monthLabel = isRtl ? 'חודש' : 'Month';
     var yearLabel = isRtl ? 'שנה' : 'Year';
@@ -156,7 +169,8 @@
     function buildSkeletonHtml($stored) {
         var expirySide = isRtl ? 'right' : 'left';
         var cvvSide = isRtl ? 'left' : 'right';
-        var showGpay = enableGooglePay;
+        // Skeleton may render before isReadyToPay resolves; prefer the setting.
+        var showGpay = enableGooglePaySetting;
         var showInvoice = $stored && $stored.find('#invoice-name-wrapper').length &&
             $stored.find('#invoice-name-wrapper').is(':visible');
         var showPhone = $stored && $stored.find('.card-holder-phone-wrapper').length &&
@@ -259,19 +273,37 @@
         return !!(document.querySelector('#cc') && document.querySelector('#cvv'));
     }
 
+    function resolveGooglePayEnabled() {
+        if (!enableGooglePaySetting) {
+            return Promise.resolve(false);
+        }
+        if (typeof window.payplusSlimGooglePayCanMakePayment !== 'function') {
+            return Promise.resolve(false);
+        }
+        return window.payplusSlimGooglePayCanMakePayment();
+    }
+
     function configureWalletButtons(hf) {
         googlePayConfigured = false;
-
-        if (enableGooglePay && $('#googlePayButton').length) {
-            hf.SetGooglePay('#googlePayButton');
-            googlePayConfigured = true;
-            log('configureWalletButtons: SetGooglePay OK');
-        }
 
         if (enableApplePay && $('#applePayButton').length) {
             hf.SetApplePay('#applePayButton');
             log('configureWalletButtons: SetApplePay OK');
+        } else {
+            // Setting may be on, but browser has no Apple Pay.
+            $('#applePayButton').remove();
         }
+
+        resolveGooglePayEnabled().then(function (ok) {
+            enableGooglePay = !!ok;
+            if (enableGooglePay && $('#googlePayButton').length) {
+                hf.SetGooglePay('#googlePayButton');
+                googlePayConfigured = true;
+                log('configureWalletButtons: SetGooglePay OK');
+            } else {
+                $('#googlePayButton').remove();
+            }
+        });
     }
 
     // ─── Mount / init (runs at most once) ──────────────────────────────────────

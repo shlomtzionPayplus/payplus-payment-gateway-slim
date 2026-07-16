@@ -38,6 +38,7 @@ add_action('plugins_loaded', function () {
 
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay-gateway.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-express-checkout.php';

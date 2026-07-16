@@ -344,7 +344,11 @@
         edit: createElement(() =>
             description ? createElement("p", null, description) : null
         ),
-        canMakePayment: () => true,
+        // Google isReadyToPay / Payment Request (async).
+        canMakePayment: () =>
+            typeof window.payplusSlimGooglePayCanMakePayment === "function"
+                ? window.payplusSlimGooglePayCanMakePayment()
+                : Promise.resolve(false),
         ariaLabel: title,
         supports: {
             features: gatewayData.supports || ["products"],

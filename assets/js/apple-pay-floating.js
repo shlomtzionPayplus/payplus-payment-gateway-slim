@@ -1,12 +1,34 @@
 /**
- * Floating shortcut for the Apple Pay payment-page gateway.
+ * Apple Pay availability + optional floating shortcut.
  *
- * The shortcut does not bypass WooCommerce. It selects the registered gateway
- * and activates the normal Place Order button so checkout validation and order
- * creation remain authoritative.
+ * Availability follows Apple Pay: ApplePaySession.canMakePayments().
+ * No user-agent sniffing. When unavailable, hide the payment-list entry.
+ *
+ * The floating shortcut (when localized) does not bypass WooCommerce. It
+ * selects the registered gateway and activates Place Order so checkout
+ * validation and order creation remain authoritative.
  */
 (() => {
     "use strict";
+
+    const canMakeApplePayPayments = () => {
+        try {
+            return !!(
+                window.ApplePaySession &&
+                typeof window.ApplePaySession.canMakePayments === "function" &&
+                window.ApplePaySession.canMakePayments()
+            );
+        } catch (e) {
+            return false;
+        }
+    };
+
+    if (!canMakeApplePayPayments()) {
+        if (document.body) {
+            document.body.classList.add("payplus-slim-hide-apple-pay-list");
+        }
+        return;
+    }
 
     if (
         typeof payplusSlimApplePayFloating === "undefined" ||

@@ -64,6 +64,10 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
                 [],
                 PAYPLUS_SLIM_VERSION
             );
+
+            if (($this->settings['embedded_enable_google_pay'] ?? 'no') === 'yes') {
+                $deps[] = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
+            }
         }
 
         wp_register_script(
@@ -268,11 +272,12 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
     public function get_payment_method_script_handles(): array
     {
         $handle = 'payplus-slim-google-pay-blocks';
+        $avail  = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
 
         wp_register_script(
             $handle,
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-blocks.min.js',
-            ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
+            ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store', $avail],
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-blocks.min.js'),
             true
         );
@@ -425,6 +430,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
         );
 
         $handle = 'payplus-slim-express-google-pay-blocks';
+        $avail  = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
         wp_register_script(
             $handle,
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-google-pay-blocks.min.js',
@@ -434,6 +440,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
                 'wc-settings',
                 'wp-element',
                 'wp-i18n',
+                $avail,
             ],
             (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-google-pay-blocks.min.js'),
             true

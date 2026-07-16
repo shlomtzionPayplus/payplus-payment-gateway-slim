@@ -9,24 +9,40 @@
         return;
     }
 
-    if (window.payplusSlimExpressProtocol.isFacebookApp()) {
+    function removeExpress() {
         var root = document.getElementById("payplus-slim-express-checkout");
         if (root) {
             root.remove();
         }
+    }
+
+    if (window.payplusSlimExpressProtocol.isFacebookApp()) {
+        removeExpress();
         return;
     }
 
-    var controller = window.payplusSlimExpressProtocol.createController({
-        ajaxUrl: config.ajaxUrl,
-        nonce: config.nonce,
-        iframeUrl: config.iframeUrl,
-        currency: config.currency,
-        isLocalhost: !!config.isLocalhost,
-        getIframe: function () {
-            return document.getElementById("googlePayButton");
-        },
-    });
+    var canMake =
+        typeof window.payplusSlimGooglePayCanMakePayment === "function"
+            ? window.payplusSlimGooglePayCanMakePayment()
+            : Promise.resolve(false);
 
-    controller.bind();
+    canMake.then(function (ok) {
+        if (!ok) {
+            removeExpress();
+            return;
+        }
+
+        var controller = window.payplusSlimExpressProtocol.createController({
+            ajaxUrl: config.ajaxUrl,
+            nonce: config.nonce,
+            iframeUrl: config.iframeUrl,
+            currency: config.currency,
+            isLocalhost: !!config.isLocalhost,
+            getIframe: function () {
+                return document.getElementById("googlePayButton");
+            },
+        });
+
+        controller.bind();
+    });
 })();
