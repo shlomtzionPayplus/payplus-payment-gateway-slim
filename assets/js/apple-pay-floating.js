@@ -43,6 +43,9 @@
     button.id = "payplus-slim-apple-pay-floating";
     button.className = "payplus-slim-apple-pay-floating";
     button.setAttribute("aria-label", config.label);
+    button.disabled = true;
+    button.classList.add("is-checkout-busy");
+    button.setAttribute("aria-busy", "true");
 
     const icon = document.createElement("img");
     icon.src = config.iconUrl;
@@ -50,9 +53,18 @@
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
 
+    const syncBusy =
+        typeof window.payplusSlimBindFloatingWalletBusy === "function"
+            ? window.payplusSlimBindFloatingWalletBusy(button)
+            : () => {
+                  button.disabled = false;
+                  button.classList.remove("is-checkout-busy");
+                  button.setAttribute("aria-busy", "false");
+              };
+
     const resetButton = () => {
-        button.disabled = false;
         button.classList.remove("is-processing");
+        syncBusy();
     };
 
     const submitClassicCheckout = () => {
@@ -101,6 +113,15 @@
     };
 
     button.addEventListener("click", () => {
+        if (
+            button.disabled ||
+            button.classList.contains("is-checkout-busy") ||
+            (typeof window.payplusSlimIsCheckoutBusy === "function" &&
+                window.payplusSlimIsCheckoutBusy())
+        ) {
+            return;
+        }
+
         button.disabled = true;
         button.classList.add("is-processing");
 
@@ -119,6 +140,7 @@
     });
 
     document.body.appendChild(button);
+    syncBusy();
 
     if (window.jQuery) {
         window.jQuery(document.body).on("checkout_error", resetButton);

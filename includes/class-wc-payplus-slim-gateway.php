@@ -528,6 +528,30 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             });
         }
 
+        $wallet_busy_handle = null;
+        $need_wallet_busy   = (
+            ($google_payment_page_enabled && $this->google_pay_floating_button_enabled)
+            || ($apple_payment_page_enabled && $this->apple_pay_floating_button_enabled)
+        ) && !is_order_received_page()
+            && !is_wc_endpoint_url('order-pay');
+
+        if ($need_wallet_busy) {
+            // Start busy before any JS runs so first paint cannot enable buttons.
+            add_filter('body_class', static function (array $classes): array {
+                $classes[] = 'payplus-slim-checkout-busy';
+                return $classes;
+            });
+
+            $wallet_busy_handle = 'payplus-slim-floating-wallet-busy';
+            wp_enqueue_script(
+                $wallet_busy_handle,
+                PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/floating-wallet-busy.min.js',
+                [],
+                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/floating-wallet-busy.min.js'),
+                true
+            );
+        }
+
         // Availability is decided client-side via Google isReadyToPay / Payment
         // Request. Enqueue whenever Google Pay is enabled so the payment-list
         // entry can be hidden when unsupported; floating only mounts when its
@@ -538,11 +562,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             && !is_wc_endpoint_url('order-pay')
         ) {
             $gpay_avail_handle = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
+            $gpay_floating_deps = array_values(array_filter([$gpay_avail_handle, $wallet_busy_handle]));
 
             wp_enqueue_script(
                 'payplus-slim-google-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.min.js',
-                [$gpay_avail_handle],
+                $gpay_floating_deps,
                 (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.min.js'),
                 true
             );
@@ -569,10 +594,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             && !is_order_received_page()
             && !is_wc_endpoint_url('order-pay')
         ) {
+            $apple_floating_deps = array_values(array_filter([$wallet_busy_handle]));
+
             wp_enqueue_script(
                 'payplus-slim-apple-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-floating.min.js',
-                [],
+                $apple_floating_deps,
                 (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.min.js'),
                 true
             );

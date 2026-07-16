@@ -246,15 +246,23 @@ body:has(.payplus-slim-google-pay-floating) .payplus-slim-apple-pay-floating {
 }
 
 .payplus-slim-google-pay-floating:disabled,
-.payplus-slim-google-pay-floating.is-processing {
+.payplus-slim-google-pay-floating.is-processing,
+.payplus-slim-google-pay-floating.is-checkout-busy,
+body.payplus-slim-checkout-busy .payplus-slim-google-pay-floating {
     cursor: wait;
-    opacity: 0.65;
+    opacity: 0.45;
+    pointer-events: none;
+    transform: none;
 }
 
 .payplus-slim-apple-pay-floating:disabled,
-.payplus-slim-apple-pay-floating.is-processing {
+.payplus-slim-apple-pay-floating.is-processing,
+.payplus-slim-apple-pay-floating.is-checkout-busy,
+body.payplus-slim-checkout-busy .payplus-slim-apple-pay-floating {
     cursor: wait;
-    opacity: 0.65;
+    opacity: 0.45;
+    pointer-events: none;
+    transform: none;
 }
 
 .payplus-slim-google-pay-floating img {
