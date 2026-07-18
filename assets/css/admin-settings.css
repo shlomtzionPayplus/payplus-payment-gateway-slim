@@ -40,3 +40,21 @@
     max-width: 100%;
     width: 400px;
 }
+
+.payplus-slim-vat-no-pass-note {
+    color: #b32d2e;
+    display: block;
+    font-weight: 600;
+    margin-top: 0.35em;
+}
+
+.payplus-slim-vat-no-pass-warning {
+    color: #b32d2e;
+    display: none;
+    font-weight: 700;
+    margin: 0.4em 0 0;
+}
+
+.payplus-slim-vat-no-pass-warning.is-visible {
+    display: block;
+}

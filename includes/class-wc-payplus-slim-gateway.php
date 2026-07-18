@@ -15,6 +15,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private int $iframe_height;
     private int $max_installments;
     private string $paying_vat;
+    private bool $fallback_vat_enabled;
+    private float $fallback_vat_percentage;
     private bool $hide_other_charge_methods;
     private bool $auto_load_apple_pay_script;
     private bool $google_pay_button_enabled;
@@ -51,6 +53,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
         $this->max_installments = (int) $this->get_option('max_installments', 1);
         $this->paying_vat       = $this->get_option('paying_vat', 'yes');
+        $this->fallback_vat_enabled = $this->get_option('fallback_vat_enabled', 'yes') === 'yes';
+        $this->fallback_vat_percentage = max(0.0, (float) $this->get_option('fallback_vat_percentage', '18'));
         $hide_other_methods     = $this->get_option('hide_other_charge_methods', 'yes');
         $this->hide_other_charge_methods = in_array($hide_other_methods, ['yes', '1'], true);
         $this->auto_load_apple_pay_script = $this->get_option('auto_load_apple_pay_script', 'yes') === 'yes';
@@ -462,14 +466,40 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'paying_vat' => [
                 'title'       => __('Pass VAT Data', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Controls whether paying_vat is sent as true/false in the PayPlus payload.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
+                'description' => __('Sent on the payment-page payload only — PayPlus remote invoicing uses this (Slim does not create invoices). Pass: follow WooCommerce tax when enabled. Israel only: IL billing country. When WC tax is off, optional fallback rate below.', 'payplus-payment-gateway-slim')
+                    . ' <span class="payplus-slim-vat-no-pass-note">'
+                    . esc_html__('Do not pass: sends no VAT to PayPlus (paying_vat false, exempt lines).', 'payplus-payment-gateway-slim')
+                    . '</span>',
+                'desc_tip'    => false,
+                'class'       => 'payplus-slim-field-paying-vat',
                 'options'     => [
                     'yes'     => __('Pass', 'payplus-payment-gateway-slim'),
-                    'no'      => __('Do not pass', 'payplus-payment-gateway-slim'),
+                    'no'      => __('Do not pass — no VAT sent', 'payplus-payment-gateway-slim'),
                     'il_only' => __('Pass only if customer is from Israel', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
+            ],
+            'fallback_vat_enabled' => [
+                'title'       => __('Fallback VAT (WooCommerce tax off)', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Tell PayPlus to apply VAT when WooCommerce taxes are disabled', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds paying_vat and vat_percentage to the payment-page payload so PayPlus can invoice remotely. Does not change WooCommerce totals (line prices stay as charged, vat_type included). Uncheck to send no VAT when WC tax is off. Do not pass always skips VAT.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-fallback-vat',
+                'default'     => 'yes',
+            ],
+            'fallback_vat_percentage' => [
+                'title'             => __('Fallback VAT percentage', 'payplus-payment-gateway-slim'),
+                'type'              => 'number',
+                'description'       => __('Sent as vat_percentage on the payment-page payload when fallback VAT is used (default 18). Further invoice behavior is configured in PayPlus.', 'payplus-payment-gateway-slim'),
+                'desc_tip'          => true,
+                'class'             => 'payplus-slim-field-fallback-vat-pct',
+                'default'           => '18',
+                'custom_attributes' => [
+                    'min'  => '0',
+                    'max'  => '100',
+                    'step' => '0.01',
+                ],
             ],
 
             'enable_dedicated_admin_menus' => [
@@ -1519,6 +1549,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             $items = [];
             $items_total = 0.0;
+            $paying_vat = $this->resolve_paying_vat_for_cart($cart);
+            $balance_vat = $paying_vat ? 0 : 2;
 
             foreach ($cart->get_cart() as $cart_item) {
                 $product  = $cart_item['data'];
@@ -1529,6 +1561,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'name'     => $product->get_name(),
                     'quantity' => $quantity,
                     'price'    => $price,
+                    'vat_type' => $this->resolve_product_vat_type(
+                        $product instanceof WC_Product ? $product : null,
+                        $paying_vat
+                    ),
                 ];
             }
 
@@ -1539,6 +1575,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'name'     => __('Shipping', 'payplus-payment-gateway-slim'),
                     'quantity' => 1,
                     'price'    => $shipping,
+                    'vat_type' => $this->resolve_cart_shipping_vat_type($cart, $paying_vat),
                 ];
             }
 
@@ -1552,6 +1589,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'name'     => __('Discount', 'payplus-payment-gateway-slim'),
                     'quantity' => 1,
                     'price'    => -1 * $discount,
+                    'vat_type' => $balance_vat,
                 ];
             }
 
@@ -1577,6 +1615,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 ],
                 'items'            => $items,
             ];
+            $this->apply_paying_vat_to_payload($payload, $paying_vat);
         }
 
         $this->log_payment(
@@ -1918,6 +1957,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $items = [];
         $items_total = 0.0;
+        $paying_vat = $this->resolve_paying_vat_for_cart($cart);
+        $balance_vat = $paying_vat ? 0 : 2;
 
         foreach ($cart->get_cart() as $cart_item) {
             $product  = $cart_item['data'];
@@ -1928,6 +1969,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => $product->get_name(),
                 'quantity' => $quantity,
                 'price'    => $price,
+                'vat_type' => $this->resolve_product_vat_type(
+                    $product instanceof WC_Product ? $product : null,
+                    $paying_vat
+                ),
             ];
         }
 
@@ -1938,6 +1983,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => __('Shipping', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => $shipping,
+                'vat_type' => $this->resolve_cart_shipping_vat_type($cart, $paying_vat),
             ];
         }
 
@@ -1951,6 +1997,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => __('Discount', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => -1 * $discount,
+                'vat_type' => $balance_vat,
             ];
         }
 
@@ -1989,6 +2036,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'hosted_fields'    => true,
             'create_token'     => true,
         ];
+        $this->apply_paying_vat_to_payload($payload, $paying_vat);
 
         $this->log_payment(
             'ajax_update_hosted_amount request | pruid=' . $page_request_uid . ' | amount=' . $amount,
@@ -2205,7 +2253,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'charge_default'            => $this->get_default_charge_method(),
         ];
 
-        $payload['paying_vat'] = $this->resolve_paying_vat($order);
+        $this->apply_paying_vat_to_payload($payload, $this->resolve_paying_vat($order));
 
         return $payload;
     }
@@ -2248,15 +2296,20 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $items       = [];
         $tax_active  = wc_tax_enabled();
         $items_total = 0.0;
+        $paying_vat  = $this->resolve_paying_vat($order);
+        $balance_vat = $paying_vat ? 0 : 2;
 
         foreach ($order->get_items(['line_item', 'fee']) as $item) {
             $name     = wp_strip_all_tags($item->get_name());
             $quantity = max(1, $item->get_quantity());
 
-            if ($item->get_type() === 'fee') {
-                $price = round((float) $item->get_total() + (float) $item->get_total_tax(), 2);
+            if ($item instanceof WC_Order_Item_Fee) {
+                $price    = round((float) $item->get_total() + (float) $item->get_total_tax(), 2);
+                $vat_type = $this->resolve_fee_vat_type($item, $paying_vat);
             } else {
-                $price = round((float) $order->get_item_subtotal($item, $tax_active), 2);
+                $price    = round((float) $order->get_item_subtotal($item, $tax_active), 2);
+                $product  = method_exists($item, 'get_product') ? $item->get_product() : null;
+                $vat_type = $this->resolve_product_vat_type($product instanceof WC_Product ? $product : null, $paying_vat);
             }
 
             $items_total += $price * $quantity;
@@ -2265,7 +2318,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => $name,
                 'quantity' => $quantity,
                 'price'    => $price,
-                'vat_type' => 0,
+                'vat_type' => $vat_type,
             ];
         }
 
@@ -2276,7 +2329,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => $order->get_shipping_method() ?: __('Shipping', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => $shipping,
-                'vat_type' => 0,
+                'vat_type' => $this->resolve_shipping_vat_type($order, $paying_vat),
             ];
         }
 
@@ -2289,14 +2342,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'name'     => __('Discount', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => -1 * $diff,
-                'vat_type' => 0,
+                'vat_type' => $balance_vat,
             ];
         } elseif ($diff < -0.01) {
             $items[] = [
                 'name'     => __('Adjustment', 'payplus-payment-gateway-slim'),
                 'quantity' => 1,
                 'price'    => abs($diff),
-                'vat_type' => 0,
+                'vat_type' => $balance_vat,
             ];
         }
 
@@ -2304,7 +2357,33 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Determine the paying_vat value for the PayPlus payload.
+     * Set paying_vat (and vat_percentage when WC tax is off + fallback) on the
+     * payment-page payload for PayPlus remote invoicing.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function apply_paying_vat_to_payload(array &$payload, bool $paying_vat): void
+    {
+        $payload['paying_vat'] = $paying_vat;
+
+        if ($paying_vat && $this->should_send_fallback_vat_percentage()) {
+            $payload['vat_percentage'] = $this->fallback_vat_percentage;
+        }
+    }
+
+    /**
+     * Whether to send vat_percentage (WC tax off + fallback enabled).
+     */
+    private function should_send_fallback_vat_percentage(): bool
+    {
+        return !wc_tax_enabled()
+            && $this->fallback_vat_enabled
+            && $this->paying_vat !== 'no';
+    }
+
+    /**
+     * Determine paying_vat for the payment-page payload.
+     * Do not pass: never. Pass: WC tax when enabled, else optional fallback.
      */
     private function resolve_paying_vat(WC_Order $order): bool
     {
@@ -2313,12 +2392,123 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 return false;
 
             case 'il_only':
-                return strtoupper($order->get_billing_country()) === 'IL';
+                if (strtoupper($order->get_billing_country()) !== 'IL') {
+                    return false;
+                }
+                if (wc_tax_enabled()) {
+                    return true;
+                }
+                return $this->fallback_vat_enabled;
 
             case 'yes':
             default:
-                return true;
+                if (wc_tax_enabled()) {
+                    return (float) $order->get_total_tax() > 0;
+                }
+                return $this->fallback_vat_enabled;
         }
+    }
+
+    /**
+     * Cart-stage paying_vat (hosted fields before an order exists).
+     */
+    private function resolve_paying_vat_for_cart(WC_Cart $cart): bool
+    {
+        switch ($this->paying_vat) {
+            case 'no':
+                return false;
+
+            case 'il_only':
+                $country = WC()->customer ? WC()->customer->get_billing_country() : '';
+                if (strtoupper((string) $country) !== 'IL') {
+                    return false;
+                }
+                if (wc_tax_enabled()) {
+                    return true;
+                }
+                return $this->fallback_vat_enabled;
+
+            case 'yes':
+            default:
+                if (wc_tax_enabled()) {
+                    return (float) $cart->get_total_tax() > 0;
+                }
+                return $this->fallback_vat_enabled;
+        }
+    }
+
+    /**
+     * PayPlus vat_type: 0 = included, 1 = exclusive, 2 = exempt/none.
+     * When WC tax is off and fallback VAT is active, mark lines as included (0)
+     * so PayPlus remote invoicing can split VAT without changing charge totals.
+     */
+    private function resolve_product_vat_type(?WC_Product $product, bool $paying_vat): int
+    {
+        if (!$paying_vat) {
+            return 2;
+        }
+
+        if (!wc_tax_enabled()) {
+            if (!$product) {
+                return 0;
+            }
+            return $product->get_tax_status() === 'none' ? 2 : 0;
+        }
+
+        if (!$product) {
+            return wc_prices_include_tax() ? 0 : 1;
+        }
+
+        $status = $product->get_tax_status();
+        if ($status === 'none') {
+            return 2;
+        }
+
+        return wc_prices_include_tax() && $status === 'taxable' ? 0 : 1;
+    }
+
+    private function resolve_fee_vat_type(WC_Order_Item_Fee $item, bool $paying_vat): int
+    {
+        if (!$paying_vat) {
+            return 2;
+        }
+
+        if (!wc_tax_enabled()) {
+            return 0;
+        }
+
+        if ((float) $item->get_total_tax() > 0) {
+            return wc_prices_include_tax() ? 0 : 1;
+        }
+
+        return 2;
+    }
+
+    private function resolve_shipping_vat_type(WC_Order $order, bool $paying_vat): int
+    {
+        if (!$paying_vat) {
+            return 2;
+        }
+
+        if (!wc_tax_enabled()) {
+            return 0;
+        }
+
+        // Price is sent tax-inclusive; mark included when shipping tax was charged.
+        return (float) $order->get_shipping_tax() > 0 ? 0 : 2;
+    }
+
+    private function resolve_cart_shipping_vat_type(WC_Cart $cart, bool $paying_vat): int
+    {
+        if (!$paying_vat) {
+            return 2;
+        }
+
+        if (!wc_tax_enabled()) {
+            return 0;
+        }
+
+        return (float) $cart->get_shipping_tax() > 0 ? 0 : 2;
     }
 
     private function process_successful_return(WC_Order $order): void

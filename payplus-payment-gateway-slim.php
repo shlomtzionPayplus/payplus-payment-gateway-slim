@@ -89,6 +89,9 @@ add_action('plugins_loaded', function () {
                 [
                     'ajaxUrl' => admin_url('admin-ajax.php'),
                     'nonce'   => wp_create_nonce('payplus_slim_express'),
+                    'i18n'    => [
+                        'noPassVatWarning' => __('Do not pass: no VAT will be sent to PayPlus.', 'payplus-payment-gateway-slim'),
+                    ],
                 ]
             );
         }

@@ -44,6 +44,46 @@
             "#woocommerce_payplus-slim_enable_apple_pay_button"
         ).is(":checked");
         toggleRows($(".payplus-slim-field-apple-pay"), applePayEnabled);
+
+        var payingVat =
+            $("#woocommerce_payplus-slim_paying_vat").val() || "yes";
+        var showFallback = payingVat === "yes" || payingVat === "il_only";
+        toggleRows($(".payplus-slim-field-fallback-vat"), showFallback);
+
+        var fallbackEnabled = $(
+            "#woocommerce_payplus-slim_fallback_vat_enabled"
+        ).is(":checked");
+        toggleRows(
+            $(".payplus-slim-field-fallback-vat-pct"),
+            showFallback && fallbackEnabled
+        );
+
+        ensureNoPassVatWarning();
+        $(".payplus-slim-vat-no-pass-warning").toggleClass(
+            "is-visible",
+            payingVat === "no"
+        );
+        $(".payplus-slim-vat-no-pass-note").toggle(payingVat === "no");
+    }
+
+    function ensureNoPassVatWarning() {
+        var $select = $("#woocommerce_payplus-slim_paying_vat");
+        if (!$select.length || $(".payplus-slim-vat-no-pass-warning").length) {
+            return;
+        }
+
+        var message =
+            (window.payplusSlimAdmin &&
+                window.payplusSlimAdmin.i18n &&
+                window.payplusSlimAdmin.i18n.noPassVatWarning) ||
+            "Do not pass: no VAT will be sent to PayPlus.";
+
+        $select.after(
+            $("<p/>", {
+                class: "payplus-slim-vat-no-pass-warning description",
+                text: message,
+            })
+        );
     }
 
     function bindExpressGooglePayInit() {
@@ -111,7 +151,7 @@
         bindExpressGooglePayInit();
         $(document.body).on(
             "change",
-            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button",
+            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button, #woocommerce_payplus-slim_paying_vat, #woocommerce_payplus-slim_fallback_vat_enabled",
             syncVisibility
         );
 
