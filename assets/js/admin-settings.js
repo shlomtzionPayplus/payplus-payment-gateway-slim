@@ -44,24 +44,6 @@
             "#woocommerce_payplus-slim_enable_apple_pay_button"
         ).is(":checked");
         toggleRows($(".payplus-slim-field-apple-pay"), applePayEnabled);
-
-        syncAuthorizationStatus();
-    }
-
-    function syncAuthorizationStatus() {
-        var $type = $("#woocommerce_payplus-slim_transaction_type");
-        var $status = $("#woocommerce_payplus-slim_successful_order_status");
-        if (!$type.length || !$status.length) {
-            return;
-        }
-
-        var isAuthorization = String($type.val()) === "2";
-        if (isAuthorization) {
-            $status.val("on-hold");
-            $status.prop("disabled", true);
-        } else {
-            $status.prop("disabled", false);
-        }
     }
 
     function bindExpressGooglePayInit() {
@@ -129,17 +111,38 @@
         bindExpressGooglePayInit();
         $(document.body).on(
             "change",
-            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button, #woocommerce_payplus-slim_transaction_type",
+            "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button",
             syncVisibility
         );
 
-        // Disabled fields are not posted — re-enable on submit so Authorization
-        // still persists successful_order_status=on-hold.
-        $("form").on("submit", function () {
-            $("#woocommerce_payplus-slim_successful_order_status").prop(
-                "disabled",
-                false
-            );
-        });
+        // Remember Charge's Successful Order Status so Auth's On Hold default
+        // can be reverted when switching back.
+        var $status = $("#woocommerce_payplus-slim_successful_order_status");
+        var $type = $("#woocommerce_payplus-slim_transaction_type");
+        var lastChargeSuccessfulStatus = "processing";
+
+        if ($status.length && $type.length) {
+            if (String($type.val()) !== "2") {
+                lastChargeSuccessfulStatus = $status.val() || "processing";
+            }
+
+            $status.on("change", function () {
+                if (String($type.val()) !== "2") {
+                    lastChargeSuccessfulStatus = $(this).val() || "processing";
+                }
+            });
+
+            $type.on("change", function () {
+                if (!$status.length) {
+                    return;
+                }
+                if (String($(this).val()) === "2") {
+                    lastChargeSuccessfulStatus = $status.val() || "processing";
+                    $status.val("on-hold");
+                } else {
+                    $status.val(lastChargeSuccessfulStatus);
+                }
+            });
+        }
     });
 })(jQuery);

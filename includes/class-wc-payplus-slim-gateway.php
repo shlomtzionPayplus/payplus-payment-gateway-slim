@@ -44,9 +44,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->api_key          = $this->is_sandbox ? $this->get_option('dev_api_key') : $this->get_option('api_key');
         $this->secret_key       = $this->is_sandbox ? $this->get_option('dev_secret_key') : $this->get_option('secret_key');
         $this->payment_page_uid = $this->is_sandbox ? $this->get_option('dev_payment_page_id') : $this->get_option('payment_page_id');
-        $this->charge_method    = (int) $this->get_option('transaction_type', '1');
+        $this->charge_method     = (int) $this->get_option('transaction_type', '1');
         $this->successful_status = $this->get_option('successful_order_status', 'processing');
-        $this->logging_enabled  = $this->get_option('logging') === 'yes';
+        $this->logging_enabled   = $this->get_option('logging') === 'yes';
         $this->display_mode     = $this->get_configured_display_mode();
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
         $this->max_installments = (int) $this->get_option('max_installments', 1);
@@ -166,26 +166,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     public function get_settings_url(): string
     {
         return admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
-    }
-
-    /**
-     * Authorization always uses On Hold as the successful status.
-     */
-    public function process_admin_options(): bool
-    {
-        $saved = parent::process_admin_options();
-
-        $transaction_type = $this->get_option('transaction_type', '1');
-        if ((string) $transaction_type === '2') {
-            $this->update_option('successful_order_status', 'on-hold');
-            $this->successful_status = 'on-hold';
-            $this->charge_method     = 2;
-        } else {
-            $this->charge_method     = (int) $transaction_type;
-            $this->successful_status = $this->get_option('successful_order_status', 'processing');
-        }
-
-        return $saved;
     }
 
     public function init_form_fields(): void
@@ -458,7 +438,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'transaction_type' => [
                 'title'       => __('Transaction Type', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Charge captures funds immediately. Authorization (J5) reserves funds and sets the order to On Hold until you capture.', 'payplus-payment-gateway-slim'),
+                'description' => __('Charge captures immediately and always runs WooCommerce payment_complete() first. Authorization (J5) reserves funds and sets the order to On Hold until you capture — same pattern as Stripe Capture.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'class'       => 'payplus-slim-field-transaction-type',
                 'options'     => [
@@ -466,6 +446,18 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     '2' => __('Authorization', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => '1',
+            ],
+            'successful_order_status' => [
+                'title'       => __('Successful Order Status', 'payplus-payment-gateway-slim'),
+                'type'        => 'select',
+                'description' => __('Charge: applied after payment_complete() (Processing leaves WooCommerce’s default). Authorization: never calls payment_complete(); uses this status directly (defaults to On Hold when you switch to Authorization, but you can change it).', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'options'     => [
+                    'processing' => __('Processing', 'payplus-payment-gateway-slim'),
+                    'completed'  => __('Completed', 'payplus-payment-gateway-slim'),
+                    'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
+                ],
+                'default' => 'processing',
             ],
             'paying_vat' => [
                 'title'       => __('Pass VAT Data', 'payplus-payment-gateway-slim'),
@@ -478,19 +470,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                     'il_only' => __('Pass only if customer is from Israel', 'payplus-payment-gateway-slim'),
                 ],
                 'default' => 'yes',
-            ],
-            'successful_order_status' => [
-                'title'       => __('Successful Order Status', 'payplus-payment-gateway-slim'),
-                'type'        => 'select',
-                'description' => __('Used for successful Charge transactions. Authorization (J5) always sets the order to On Hold.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'class'       => 'payplus-slim-field-successful-status',
-                'options'     => [
-                    'processing' => __('Processing', 'payplus-payment-gateway-slim'),
-                    'completed'  => __('Completed', 'payplus-payment-gateway-slim'),
-                    'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
-                ],
-                'default' => 'processing',
             ],
 
             'enable_dedicated_admin_menus' => [
@@ -2568,17 +2547,35 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
 
         $status_before = $order->get_status();
+        $txn_id        = isset($data->transaction_uid) ? (string) $data->transaction_uid : '';
+        $note          = __('PayPlus payment confirmed. Voucher: ', 'payplus-payment-gateway-slim') . $number;
 
         if ($this->is_authorization_transaction($type)) {
-            // Authorization / J5 always settles as on-hold (never payment_complete).
+            // Auth never calls payment_complete(). Default status is On Hold; merchant may override.
+            $auth_status = $this->successful_status !== '' ? $this->successful_status : 'on-hold';
             $order->update_status(
-                'on-hold',
+                $auth_status,
                 __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number
             );
-        } elseif ($this->successful_status === 'processing') {
-            $order->payment_complete($data->transaction_uid ?? '');
         } else {
-            $order->update_status($this->successful_status, __('PayPlus payment confirmed. Voucher: ', 'payplus-payment-gateway-slim') . $number);
+            // Stripe-style charge: always payment_complete() first (hooks + Woo default status).
+            $order->payment_complete($txn_id);
+
+            if ($txn_id !== '' && !$order->get_transaction_id()) {
+                $order->set_transaction_id($txn_id);
+            }
+
+            $order->add_order_note($note);
+
+            // Optional Successful Order Status after payment_complete().
+            $target_status = $this->successful_status ?: 'processing';
+            $status_after  = $order->get_status();
+            $leave_woo     = $target_status === 'processing'
+                && in_array($status_after, ['processing', 'completed'], true);
+
+            if (!$leave_woo && $status_after !== $target_status) {
+                $order->update_status($target_status, $note);
+            }
         }
 
         // First successful completion wins (return vs callback race).
@@ -2628,8 +2625,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * Whether payment handling for this order is finished.
-     * Includes on-hold authorization so a second return/callback cannot overwrite
-     * it with payment_complete() → processing.
+     * Blocks a second return/callback from re-running completion (e.g. auth On Hold
+     * being overwritten by a later Charge-style payment_complete).
      */
     private function order_is_finalized(WC_Order $order): bool
     {
@@ -2637,13 +2634,23 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return true;
         }
 
-        if (!$order->has_status('on-hold')) {
-            return false;
+        // Any prior successful completion (auth with custom status, etc.).
+        if ($order->get_meta('_payplus_slim_completion_trigger') !== '') {
+            return true;
         }
 
-        return $order->get_meta('_payplus_slim_completion_trigger') !== ''
-            || $order->get_meta('_payplus_slim_transaction_uid') !== ''
-            || $order->get_transaction_id() !== '';
+        // Legacy / race: authorized on-hold with txn evidence but no trigger meta yet.
+        if (
+            $order->has_status('on-hold')
+            && (
+                $order->get_meta('_payplus_slim_transaction_uid') !== ''
+                || $order->get_transaction_id() !== ''
+            )
+        ) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
