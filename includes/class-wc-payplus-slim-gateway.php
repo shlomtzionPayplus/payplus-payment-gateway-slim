@@ -168,6 +168,26 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         return admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
     }
 
+    /**
+     * Authorization always uses On Hold as the successful status.
+     */
+    public function process_admin_options(): bool
+    {
+        $saved = parent::process_admin_options();
+
+        $transaction_type = $this->get_option('transaction_type', '1');
+        if ((string) $transaction_type === '2') {
+            $this->update_option('successful_order_status', 'on-hold');
+            $this->successful_status = 'on-hold';
+            $this->charge_method     = 2;
+        } else {
+            $this->charge_method     = (int) $transaction_type;
+            $this->successful_status = $this->get_option('successful_order_status', 'processing');
+        }
+
+        return $saved;
+    }
+
     public function init_form_fields(): void
     {
         $this->form_fields = [
@@ -436,9 +456,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'description' => __('How successful payments and VAT data are handled.', 'payplus-payment-gateway-slim'),
             ],
             'transaction_type' => [
-                'title'   => __('Transaction Type', 'payplus-payment-gateway-slim'),
-                'type'    => 'select',
-                'options' => [
+                'title'       => __('Transaction Type', 'payplus-payment-gateway-slim'),
+                'type'        => 'select',
+                'description' => __('Charge captures funds immediately. Authorization (J5) reserves funds and sets the order to On Hold until you capture.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-transaction-type',
+                'options'     => [
                     '1' => __('Charge', 'payplus-payment-gateway-slim'),
                     '2' => __('Authorization', 'payplus-payment-gateway-slim'),
                 ],
@@ -457,9 +480,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'default' => 'yes',
             ],
             'successful_order_status' => [
-                'title'   => __('Successful Order Status', 'payplus-payment-gateway-slim'),
-                'type'    => 'select',
-                'options' => [
+                'title'       => __('Successful Order Status', 'payplus-payment-gateway-slim'),
+                'type'        => 'select',
+                'description' => __('Used for successful Charge transactions. Authorization (J5) always sets the order to On Hold.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'class'       => 'payplus-slim-field-successful-status',
+                'options'     => [
                     'processing' => __('Processing', 'payplus-payment-gateway-slim'),
                     'completed'  => __('Completed', 'payplus-payment-gateway-slim'),
                     'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
@@ -2543,8 +2569,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $status_before = $order->get_status();
 
-        if ($type === 'Approval') {
-            $order->update_status('on-hold', __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number);
+        if ($this->is_authorization_transaction($type)) {
+            // Authorization / J5 always settles as on-hold (never payment_complete).
+            $order->update_status(
+                'on-hold',
+                __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number
+            );
         } elseif ($this->successful_status === 'processing') {
             $order->payment_complete($data->transaction_uid ?? '');
         } else {
@@ -2583,9 +2613,37 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         return $order->has_status(wc_get_is_paid_statuses());
     }
 
+    /**
+     * Authorization (J5) responses use Approval/Check; settings charge_method=2 is
+     * the fallback when the IPN type field is empty or unexpected.
+     */
+    private function is_authorization_transaction(string $type): bool
+    {
+        if (in_array(strtolower(trim($type)), ['approval', 'check'], true)) {
+            return true;
+        }
+
+        return $this->charge_method === 2;
+    }
+
+    /**
+     * Whether payment handling for this order is finished.
+     * Includes on-hold authorization so a second return/callback cannot overwrite
+     * it with payment_complete() → processing.
+     */
     private function order_is_finalized(WC_Order $order): bool
     {
-        return $this->order_is_paid($order);
+        if ($this->order_is_paid($order)) {
+            return true;
+        }
+
+        if (!$order->has_status('on-hold')) {
+            return false;
+        }
+
+        return $order->get_meta('_payplus_slim_completion_trigger') !== ''
+            || $order->get_meta('_payplus_slim_transaction_uid') !== ''
+            || $order->get_transaction_id() !== '';
     }
 
     /**
