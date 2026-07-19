@@ -64,6 +64,8 @@
             payingVat === "no"
         );
         $(".payplus-slim-vat-no-pass-note").toggle(payingVat === "no");
+
+        syncCredentialsTestUi();
     }
 
     function ensureNoPassVatWarning() {
@@ -142,6 +144,207 @@
         });
     }
 
+    function getActiveCredentialFields() {
+        var isSandbox =
+            $("#woocommerce_payplus-slim_api_test_mode").val() === "yes";
+        if (isSandbox) {
+            return {
+                env: "sandbox",
+                apiKey: $("#woocommerce_payplus-slim_dev_api_key").val() || "",
+                secretKey:
+                    $("#woocommerce_payplus-slim_dev_secret_key").val() || "",
+                pageUid:
+                    $("#woocommerce_payplus-slim_dev_payment_page_id").val() ||
+                    "",
+            };
+        }
+        return {
+            env: "production",
+            apiKey: $("#woocommerce_payplus-slim_api_key").val() || "",
+            secretKey: $("#woocommerce_payplus-slim_secret_key").val() || "",
+            pageUid: $("#woocommerce_payplus-slim_payment_page_id").val() || "",
+        };
+    }
+
+    function credentialsAreComplete(fields) {
+        return !!(
+            String(fields.apiKey).trim() &&
+            String(fields.secretKey).trim() &&
+            String(fields.pageUid).trim()
+        );
+    }
+
+    function syncCredentialsTestUi() {
+        var $wrap = $("#payplus-slim-credentials-test");
+        if (!$wrap.length) {
+            return;
+        }
+
+        var fields = getActiveCredentialFields();
+        var complete = credentialsAreComplete(fields);
+        var verifiedHash = String($wrap.attr("data-verified-hash") || "");
+        var verifiedEnv = String($wrap.attr("data-verified-env") || "");
+        var stillLooksVerified =
+            verifiedHash !== "" &&
+            complete &&
+            verifiedEnv !== "" &&
+            verifiedEnv === fields.env;
+
+        $wrap.attr("data-env", fields.env);
+        $wrap.toggleClass("is-verified", stillLooksVerified);
+        $wrap
+            .find(".payplus-slim-credentials-test-btn")
+            .prop("disabled", !complete)
+            .toggle(!stillLooksVerified);
+        $wrap
+            .find(".payplus-slim-credentials-verified")
+            .toggleClass("is-visible", stillLooksVerified);
+        $wrap
+            .find(".payplus-slim-credentials-retest")
+            .toggleClass("is-visible", stillLooksVerified);
+
+        if (!complete) {
+            $wrap.removeClass("is-verified");
+            $wrap
+                .find(".payplus-slim-credentials-verified")
+                .removeClass("is-visible");
+            $wrap
+                .find(".payplus-slim-credentials-retest")
+                .removeClass("is-visible");
+            $wrap
+                .find(".payplus-slim-credentials-test-btn")
+                .show()
+                .prop("disabled", true);
+        }
+    }
+
+    function setCredentialsStatus(message, isError) {
+        var $status = $(".payplus-slim-credentials-test-status");
+        $status.text(message || "");
+        $status.toggleClass("is-error", !!isError);
+    }
+
+    function runCredentialsTest() {
+        var admin = window.payplusSlimAdmin || {};
+        var fields = getActiveCredentialFields();
+        var $wrap = $("#payplus-slim-credentials-test");
+        var $btn = $wrap.find(".payplus-slim-credentials-test-btn");
+        var $retest = $wrap.find(".payplus-slim-credentials-retest");
+
+        if (!credentialsAreComplete(fields)) {
+            setCredentialsStatus(
+                (admin.i18n && admin.i18n.credentialsNeedKeys) ||
+                    "Enter API Key, Secret Key, and Payment Page UID first.",
+                true
+            );
+            return;
+        }
+
+        $btn.prop("disabled", true);
+        $retest.prop("disabled", true);
+        setCredentialsStatus(
+            (admin.i18n && admin.i18n.credentialsTesting) ||
+                "Testing credentials…",
+            false
+        );
+
+        $.ajax({
+            type: "post",
+            dataType: "json",
+            url: admin.ajaxUrl,
+            data: {
+                action: "payplus_slim_test_credentials",
+                nonce: admin.adminNonce,
+                environment: fields.env,
+                api_key: fields.apiKey,
+                secret_key: fields.secretKey,
+                payment_page_uid: fields.pageUid,
+            },
+            success: function (response) {
+                $btn.prop("disabled", false);
+                $retest.prop("disabled", false);
+                if (!response || !response.success || !response.data) {
+                    var err =
+                        (response &&
+                            response.data &&
+                            response.data.message) ||
+                        (admin.i18n && admin.i18n.credentialsFailed) ||
+                        "Credentials test failed.";
+                    setCredentialsStatus(err, true);
+                    $wrap.removeClass("is-verified");
+                    syncCredentialsTestUi();
+                    return;
+                }
+
+                $wrap.attr(
+                    "data-verified-hash",
+                    response.data.verified_hash || "1"
+                );
+                $wrap.attr("data-verified-env", fields.env);
+                $wrap.addClass("is-verified");
+                $wrap
+                    .find(".payplus-slim-credentials-verified")
+                    .addClass("is-visible");
+                $wrap
+                    .find(".payplus-slim-credentials-retest")
+                    .addClass("is-visible");
+                $wrap.find(".payplus-slim-credentials-test-btn").hide();
+                setCredentialsStatus(response.data.message || "", false);
+
+                if (response.data.payment_page_link) {
+                    window.open(response.data.payment_page_link, "_blank");
+                }
+            },
+            error: function (xhr) {
+                $btn.prop("disabled", false);
+                $retest.prop("disabled", false);
+                var err =
+                    (xhr.responseJSON &&
+                        xhr.responseJSON.data &&
+                        xhr.responseJSON.data.message) ||
+                    (admin.i18n && admin.i18n.credentialsFailed) ||
+                    "Credentials test failed.";
+                setCredentialsStatus(err, true);
+            },
+        });
+    }
+
+    function bindCredentialsTest() {
+        var $wrap = $("#payplus-slim-credentials-test");
+        if (!$wrap.length) {
+            return;
+        }
+
+        syncCredentialsTestUi();
+
+        $(document.body).on(
+            "input change",
+            "#woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_api_key, #woocommerce_payplus-slim_secret_key, #woocommerce_payplus-slim_payment_page_id, #woocommerce_payplus-slim_dev_api_key, #woocommerce_payplus-slim_dev_secret_key, #woocommerce_payplus-slim_dev_payment_page_id",
+            function () {
+                // Any credential edit invalidates the current Verified state in the UI.
+                if (
+                    $(this).is(
+                        "#woocommerce_payplus-slim_api_key, #woocommerce_payplus-slim_secret_key, #woocommerce_payplus-slim_payment_page_id, #woocommerce_payplus-slim_dev_api_key, #woocommerce_payplus-slim_dev_secret_key, #woocommerce_payplus-slim_dev_payment_page_id"
+                    )
+                ) {
+                    $wrap.attr("data-verified-hash", "");
+                    $wrap.attr("data-verified-env", "");
+                }
+                syncCredentialsTestUi();
+                setCredentialsStatus("", false);
+            }
+        );
+
+        $wrap.on(
+            "click",
+            ".payplus-slim-credentials-test-btn, .payplus-slim-credentials-retest",
+            function (event) {
+                event.preventDefault();
+                runCredentialsTest();
+            }
+        );
+    }
+
     $(function () {
         if (!$("#woocommerce_payplus-slim_display_mode").length) {
             return;
@@ -149,6 +352,7 @@
 
         syncVisibility();
         bindExpressGooglePayInit();
+        bindCredentialsTest();
         $(document.body).on(
             "change",
             "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button, #woocommerce_payplus-slim_paying_vat, #woocommerce_payplus-slim_fallback_vat_enabled",

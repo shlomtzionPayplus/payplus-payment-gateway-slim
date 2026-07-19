@@ -172,6 +172,279 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         return admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
     }
 
+    /**
+     * Clear credentials verification when saved API keys change.
+     */
+    public function process_admin_options(): bool
+    {
+        $before = $this->get_credentials_fingerprint_from_saved();
+        $saved  = parent::process_admin_options();
+        $after  = $this->get_credentials_fingerprint_from_saved();
+
+        if ($before !== $after) {
+            $this->update_option('credentials_verified_hash', '');
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Custom settings row: Test / Verified credentials control.
+     */
+    public function generate_credentials_test_html(string $key, array $data): string
+    {
+        $field_key = $this->get_field_key($key);
+        $data      = wp_parse_args($data, [
+            'title'       => '',
+            'description' => '',
+        ]);
+
+        $env       = $this->get_option('api_test_mode', 'no') === 'yes' ? 'sandbox' : 'production';
+        $verified  = $this->are_saved_credentials_verified();
+        $has_keys  = $this->saved_credentials_complete($env);
+
+        ob_start();
+        ?>
+        <tr valign="top">
+            <th scope="row" class="titledesc">
+                <label for="<?php echo esc_attr($field_key); ?>"><?php echo esc_html($data['title']); ?></label>
+            </th>
+            <td class="forminp">
+                <fieldset>
+                    <div
+                        id="payplus-slim-credentials-test"
+                        class="payplus-slim-credentials-test<?php echo $verified ? ' is-verified' : ''; ?>"
+                        data-env="<?php echo esc_attr($env); ?>"
+                        data-verified-env="<?php echo esc_attr($verified ? $env : ''); ?>"
+                        data-verified-hash="<?php echo esc_attr((string) $this->get_option('credentials_verified_hash', '')); ?>"
+                    >
+                        <button
+                            type="button"
+                            class="button button-secondary payplus-slim-credentials-test-btn"
+                            <?php disabled(!$has_keys && !$verified); ?>
+                        >
+                            <?php echo esc_html__('Test credentials', 'payplus-payment-gateway-slim'); ?>
+                        </button>
+                        <span class="payplus-slim-credentials-verified<?php echo $verified ? ' is-visible' : ''; ?>">
+                            <?php echo esc_html__('Verified', 'payplus-payment-gateway-slim'); ?>
+                        </span>
+                        <button
+                            type="button"
+                            class="button-link payplus-slim-credentials-retest<?php echo $verified ? ' is-visible' : ''; ?>"
+                        >
+                            <?php echo esc_html__('Test again', 'payplus-payment-gateway-slim'); ?>
+                        </button>
+                        <span class="payplus-slim-credentials-test-status" aria-live="polite"></span>
+                    </div>
+                    <?php if (!empty($data['description'])) : ?>
+                        <p class="description"><?php echo wp_kses_post($data['description']); ?></p>
+                    <?php endif; ?>
+                </fieldset>
+            </td>
+        </tr>
+        <?php
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Do not persist the UI-only credentials_test field.
+     *
+     * @param mixed $value
+     */
+    public function validate_credentials_test_field(string $key, $value): string
+    {
+        return '';
+    }
+
+    /**
+     * AJAX: generate a sample payment page link with the posted credentials.
+     */
+    public function ajax_test_credentials(): void
+    {
+        if (!current_user_can('manage_woocommerce')) {
+            wp_send_json_error(['message' => __('Permission denied.', 'payplus-payment-gateway-slim')], 403);
+        }
+
+        check_ajax_referer('payplus_slim_admin', 'nonce');
+
+        $is_sandbox = isset($_POST['environment']) && sanitize_text_field(wp_unslash((string) $_POST['environment'])) === 'sandbox';
+        $api_key    = isset($_POST['api_key']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['api_key']))) : '';
+        $secret_key = isset($_POST['secret_key']) ? trim((string) wp_unslash($_POST['secret_key'])) : '';
+        $page_uid   = isset($_POST['payment_page_uid']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['payment_page_uid']))) : '';
+
+        if ($api_key === '' || $secret_key === '' || $page_uid === '') {
+            wp_send_json_error([
+                'message' => __('API Key, Secret Key, and Payment Page UID are required.', 'payplus-payment-gateway-slim'),
+            ], 400);
+        }
+
+        $settings_url = $this->get_settings_url();
+        $lang         = explode('_', get_locale());
+        $payload      = [
+            'payment_page_uid'          => $page_uid,
+            'charge_method'             => 1,
+            'expiry_datetime'           => '15',
+            'language_code'             => strtolower($lang[0] ?? 'en'),
+            'currency_code'             => get_woocommerce_currency(),
+            'amount'                    => 1,
+            'more_info'                 => 'payplus-slim-settings-test',
+            'more_info_4'               => 'payplus-slim-' . PAYPLUS_SLIM_VERSION,
+            'refURL_success'            => $settings_url,
+            'refURL_failure'            => $settings_url,
+            'refURL_callback'           => add_query_arg('wc-api', 'payplus_slim_callback', home_url('/')),
+            'customer'                  => [
+                'customer_name' => 'PayPlus Slim Settings Test',
+                'email'         => (string) get_option('admin_email'),
+            ],
+            'items'                     => [
+                [
+                    'name'     => 'Settings verification',
+                    'quantity' => 1,
+                    'price'    => 1,
+                    'vat_type' => 2,
+                ],
+            ],
+            'sendEmailApproval'         => false,
+            'sendEmailFailure'          => false,
+            'create_token'              => false,
+            'hide_other_charge_methods' => true,
+        ];
+
+        $api_url  = $is_sandbox ? PAYPLUS_SLIM_API_URL_DEV : PAYPLUS_SLIM_API_URL_PRODUCTION;
+        $response = $this->api_request_with_credentials(
+            'PaymentPages/generateLink',
+            $payload,
+            $api_key,
+            $secret_key,
+            $api_url,
+            'payplus-slim-payment'
+        );
+
+        if (is_wp_error($response)) {
+            wp_send_json_error(['message' => $response->get_error_message()], 500);
+        }
+
+        $body = json_decode(wp_remote_retrieve_body($response), false);
+        $link = $body->data->payment_page_link ?? '';
+        $status = $body->results->status ?? '';
+
+        if ($status !== 'success' || $link === '') {
+            $message = $body->results->description ?? __('PayPlus rejected the credentials or payment page.', 'payplus-payment-gateway-slim');
+            if (is_object($message) || is_array($message)) {
+                $message = wp_json_encode($message);
+            }
+            wp_send_json_error(['message' => (string) $message], 400);
+        }
+
+        $hash = $this->build_credentials_fingerprint($api_key, $secret_key, $page_uid, $is_sandbox ? 'sandbox' : 'production');
+        $this->update_option('credentials_verified_hash', $hash);
+
+        wp_send_json_success([
+            'payment_page_link' => esc_url_raw((string) $link),
+            'verified_hash'     => $hash,
+            'message'           => __('Credentials verified. Opening a sample payment page.', 'payplus-payment-gateway-slim'),
+        ]);
+    }
+
+    private function saved_credentials_complete(string $env): bool
+    {
+        if ($env === 'sandbox') {
+            return $this->get_option('dev_api_key', '') !== ''
+                && $this->get_option('dev_secret_key', '') !== ''
+                && $this->get_option('dev_payment_page_id', '') !== '';
+        }
+
+        return $this->get_option('api_key', '') !== ''
+            && $this->get_option('secret_key', '') !== ''
+            && $this->get_option('payment_page_id', '') !== '';
+    }
+
+    private function get_credentials_fingerprint_from_saved(): string
+    {
+        $env = $this->get_option('api_test_mode', 'no') === 'yes' ? 'sandbox' : 'production';
+        if ($env === 'sandbox') {
+            return $this->build_credentials_fingerprint(
+                (string) $this->get_option('dev_api_key', ''),
+                (string) $this->get_option('dev_secret_key', ''),
+                (string) $this->get_option('dev_payment_page_id', ''),
+                $env
+            );
+        }
+
+        return $this->build_credentials_fingerprint(
+            (string) $this->get_option('api_key', ''),
+            (string) $this->get_option('secret_key', ''),
+            (string) $this->get_option('payment_page_id', ''),
+            $env
+        );
+    }
+
+    private function are_saved_credentials_verified(): bool
+    {
+        $stored = (string) $this->get_option('credentials_verified_hash', '');
+        if ($stored === '') {
+            return false;
+        }
+
+        return hash_equals($stored, $this->get_credentials_fingerprint_from_saved());
+    }
+
+    private function build_credentials_fingerprint(string $api_key, string $secret_key, string $page_uid, string $env): string
+    {
+        return hash('sha256', $env . '|' . $api_key . '|' . $secret_key . '|' . $page_uid);
+    }
+
+    /**
+     * @param array|string $payload
+     * @return array|WP_Error
+     */
+    private function api_request_with_credentials(
+        string $endpoint,
+        $payload,
+        string $api_key,
+        string $secret_key,
+        string $api_url,
+        string $log_source = 'payplus-slim'
+    ) {
+        $url  = $api_url . $endpoint;
+        $body = is_array($payload) ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE) : $payload;
+
+        $args = [
+            'body'        => $body,
+            'timeout'     => 60,
+            'httpversion' => '1.1',
+            'blocking'    => true,
+            'headers'     => [
+                'Content-Type'     => 'application/json',
+                'Authorization'    => wp_json_encode([
+                    'api_key'    => $api_key,
+                    'secret_key' => $secret_key,
+                ]),
+                'domain'           => home_url(),
+                'X-creationsource' => 'WordPress PayPlus Slim',
+                'X-versionpayplus' => PAYPLUS_SLIM_VERSION,
+            ],
+        ];
+
+        $this->log_to_source($log_source, "→ POST {$endpoint} (credentials test)", 'info', null);
+        $this->log_to_source($log_source, "  Payload: {$body}", 'info', null);
+
+        $response = wp_remote_post($url, $args);
+
+        if (is_wp_error($response)) {
+            $this->log_to_source($log_source, '  Credentials test error: ' . $response->get_error_message(), 'error', null);
+        } else {
+            $this->log_to_source(
+                $log_source,
+                '  Credentials test response: ' . wp_remote_retrieve_body($response),
+                'info',
+                null
+            );
+        }
+
+        return $response;
+    }
+
     public function init_form_fields(): void
     {
         $this->form_fields = [
@@ -304,6 +577,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'default'     => '',
                 'desc_tip'    => true,
                 'class'       => 'payplus-slim-field-sandbox',
+            ],
+            'credentials_test' => [
+                'title'       => __('Verify credentials', 'payplus-payment-gateway-slim'),
+                'type'        => 'credentials_test',
+                'description' => __('When API Key, Secret Key, and Payment Page UID are filled for the selected environment, open a sample PayPlus payment page to confirm the keys work. No WooCommerce order is created.', 'payplus-payment-gateway-slim'),
             ],
 
             'embedded_section' => [

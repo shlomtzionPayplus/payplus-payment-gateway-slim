@@ -87,10 +87,14 @@ add_action('plugins_loaded', function () {
                 'payplus-slim-admin-settings',
                 'payplusSlimAdmin',
                 [
-                    'ajaxUrl' => admin_url('admin-ajax.php'),
-                    'nonce'   => wp_create_nonce('payplus_slim_express'),
-                    'i18n'    => [
+                    'ajaxUrl'    => admin_url('admin-ajax.php'),
+                    'nonce'      => wp_create_nonce('payplus_slim_express'),
+                    'adminNonce' => wp_create_nonce('payplus_slim_admin'),
+                    'i18n'       => [
                         'noPassVatWarning' => __('Do not pass: no VAT will be sent to PayPlus.', 'payplus-payment-gateway-slim'),
+                        'credentialsTesting' => __('Testing credentials…', 'payplus-payment-gateway-slim'),
+                        'credentialsNeedKeys' => __('Enter API Key, Secret Key, and Payment Page UID first.', 'payplus-payment-gateway-slim'),
+                        'credentialsFailed' => __('Credentials test failed.', 'payplus-payment-gateway-slim'),
                     ],
                 ]
             );
@@ -171,6 +175,22 @@ add_action('plugins_loaded', function () {
 
     add_action('wp_ajax_payplus_slim_regenerate_hosted', $hosted_regenerate_handler);
     add_action('wp_ajax_nopriv_payplus_slim_regenerate_hosted', $hosted_regenerate_handler);
+
+    // AJAX: verify API credentials from gateway settings (always load gateways,
+    // including when the method is disabled — do not use get_available_*).
+    add_action('wp_ajax_payplus_slim_test_credentials', function () {
+        if (!function_exists('WC') || !WC()->payment_gateways()) {
+            wp_send_json_error(['message' => 'WooCommerce is not available'], 500);
+        }
+
+        $gateways = WC()->payment_gateways()->payment_gateways();
+        if (isset($gateways['payplus-slim']) && is_callable([$gateways['payplus-slim'], 'ajax_test_credentials'])) {
+            $gateways['payplus-slim']->ajax_test_credentials();
+            return;
+        }
+
+        wp_send_json_error(['message' => 'PayPlus Slim gateway not available'], 500);
+    });
 
 }, 20);
 

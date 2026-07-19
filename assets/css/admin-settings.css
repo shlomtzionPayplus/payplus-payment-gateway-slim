@@ -58,3 +58,49 @@
 .payplus-slim-vat-no-pass-warning.is-visible {
     display: block;
 }
+
+.payplus-slim-credentials-test {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 0.85rem;
+}
+
+.payplus-slim-credentials-test-btn {
+    display: inline-block;
+}
+
+.payplus-slim-credentials-test.is-verified .payplus-slim-credentials-test-btn {
+    display: none;
+}
+
+.payplus-slim-credentials-verified {
+    color: #008a20;
+    display: none;
+    font-weight: 700;
+}
+
+.payplus-slim-credentials-verified.is-visible,
+.payplus-slim-credentials-test.is-verified .payplus-slim-credentials-verified {
+    display: inline;
+}
+
+.payplus-slim-credentials-retest {
+    display: none;
+    text-decoration: underline;
+}
+
+.payplus-slim-credentials-retest.is-visible,
+.payplus-slim-credentials-test.is-verified .payplus-slim-credentials-retest {
+    display: inline;
+}
+
+.payplus-slim-credentials-test-status {
+    color: #646970;
+    flex-basis: 100%;
+}
+
+.payplus-slim-credentials-test-status.is-error {
+    color: #b32d2e;
+    font-weight: 600;
+}
