@@ -1150,8 +1150,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
     /**
      * Process payment.
-     * - Redirect/next-page iframe: sends customer to WooCommerce's order-pay page.
-     * - Same-page/popup iframe: returns payment details for the checkout client.
+     * - Redirect: returns the PayPlus payment URL.
+     * - iframe_page: generates the link, then sends the customer to order-pay.
+     * - Popup/inline/embedded: returns payment_details for checkout JS; fallback redirect is order-received.
      */
     public function process_payment($order_id): array
     {
@@ -1170,6 +1171,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $order_id
         );
 
+        $order_received_url = $order->get_checkout_order_received_url();
+
         if ($this->display_mode === 'embedded') {
             $this->debug_log('process_payment EMBEDDED: order #' . $order_id);
 
@@ -1187,12 +1190,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             $this->log_payment('process_payment completed | embedded hosted fields ready for charge', 'info', $order_id);
 
+            // JS intercepts payment_details; order-received is only a fallback.
             return [
-                'result'                       => 'success',
-                'redirect'                     => $order->get_checkout_payment_url(true),
-                'payplus_slim_hosted_fields'   => true,
-                'payplus_slim_order_id'        => $order_id,
-                'payplus_slim_received_url'    => $order->get_checkout_order_received_url(),
+                'result'                     => 'success',
+                'redirect'                   => $order_received_url,
+                'payplus_slim_hosted_fields' => true,
+                'payplus_slim_order_id'      => $order_id,
+                'payplus_slim_received_url'  => $order_received_url,
             ];
         }
 
@@ -1209,7 +1213,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 return ['result' => 'fail', 'redirect' => ''];
             }
 
-            // Store in meta so blocks hook can read it without a second API call
+            // Store in meta so blocks / receipt safety net can reuse the link.
             $order->update_meta_data($this->get_payment_url_meta_key(), $payment_link);
             $order->save();
 
@@ -1225,29 +1229,83 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $order_id
             );
 
+            // JS intercepts payment_details on checkout; order-received is fallback.
             return [
-                'result'                       => 'success',
-                'redirect'                     => $order->get_checkout_payment_url(true),
-                'payplus_slim_payment_iframe'  => true,
-                'payplus_slim_popup'           => $is_popup,
-                'payplus_slim_inline'          => !$is_popup,
-                'payplus_slim_payment_url'     => $payment_link,
-                'payplus_slim_order_id'        => $order_id,
-                'payplus_slim_received_url'    => $order->get_checkout_order_received_url(),
-                'payplus_slim_gateway_id'      => $this->id,
+                'result'                      => 'success',
+                'redirect'                    => $order_received_url,
+                'payplus_slim_payment_iframe' => true,
+                'payplus_slim_popup'          => $is_popup,
+                'payplus_slim_inline'         => !$is_popup,
+                'payplus_slim_payment_url'    => $payment_link,
+                'payplus_slim_order_id'       => $order_id,
+                'payplus_slim_received_url'   => $order_received_url,
+                'payplus_slim_gateway_id'     => $this->id,
             ];
         }
 
-        $this->log_payment('process_payment completed | redirecting to order-pay page', 'info', $order_id);
+        if ($this->display_mode === 'iframe_page') {
+            $payment_link = $this->generate_payment_link($order);
+
+            if (is_wp_error($payment_link)) {
+                $this->log_payment(
+                    'process_payment failed | generate_payment_link error: ' . $payment_link->get_error_message(),
+                    'error',
+                    $order_id
+                );
+                wc_add_notice($payment_link->get_error_message(), 'error');
+                return ['result' => 'fail', 'redirect' => ''];
+            }
+
+            $order->update_meta_data($this->get_payment_url_meta_key(), $payment_link);
+            $order->save();
+
+            $this->log_payment(
+                'process_payment completed | iframe_page | redirecting to order-pay | payment_url=' . $payment_link,
+                'info',
+                $order_id
+            );
+
+            // Intentional next-page UX: order-pay → receipt_page renders the iframe.
+            return [
+                'result'                    => 'success',
+                'redirect'                  => $order->get_checkout_payment_url(true),
+                'payplus_slim_iframe_page'  => true,
+                'payplus_slim_payment_url'  => $payment_link,
+                'payplus_slim_order_id'     => $order_id,
+                'payplus_slim_received_url' => $order_received_url,
+            ];
+        }
+
+        // Redirect mode (modern WC offsite pattern): go straight to PayPlus.
+        $payment_link = $this->generate_payment_link($order);
+
+        if (is_wp_error($payment_link)) {
+            $this->log_payment(
+                'process_payment failed | generate_payment_link error: ' . $payment_link->get_error_message(),
+                'error',
+                $order_id
+            );
+            wc_add_notice($payment_link->get_error_message(), 'error');
+            return ['result' => 'fail', 'redirect' => ''];
+        }
+
+        $order->update_meta_data($this->get_payment_url_meta_key(), $payment_link);
+        $order->save();
+
+        $this->log_payment(
+            'process_payment completed | redirect to PayPlus | payment_url=' . $payment_link,
+            'info',
+            $order_id
+        );
 
         return [
             'result'   => 'success',
-            'redirect' => $order->get_checkout_payment_url(true),
+            'redirect' => $payment_link,
         ];
     }
 
     /**
-     * Receipt page for redirect and next-page iframe modes.
+     * Order-pay receipt: iframe_page (primary), popup safety net, redirect back-compat.
      */
     public function receipt_page(int $order_id): void
     {
@@ -1257,19 +1315,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wc_add_notice(__('Order not found.', 'payplus-payment-gateway-slim'), 'error');
             wp_safe_redirect(wc_get_checkout_url());
             exit;
-        }
-
-        if ($this->display_mode === 'popup_iframe') {
-            $payment_link = $this->get_or_create_payment_link($order);
-
-            if (is_wp_error($payment_link)) {
-                wc_add_notice(__('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(), 'error');
-                wp_safe_redirect(wc_get_checkout_url());
-                exit;
-            }
-
-            $this->render_iframe_popup($payment_link, $order);
-            return;
         }
 
         if ($this->display_mode === 'iframe_page') {
@@ -1287,8 +1332,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
-        // Redirect mode
-        $payment_link = $this->generate_payment_link($order);
+        // Safety net if popup somehow lands on order-pay (JS usually handles checkout).
+        if ($this->display_mode === 'popup_iframe') {
+            $payment_link = $this->get_or_create_payment_link($order);
+
+            if (is_wp_error($payment_link)) {
+                wc_add_notice(__('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(), 'error');
+                wp_safe_redirect(wc_get_checkout_url());
+                exit;
+            }
+
+            $this->render_iframe_popup($payment_link, $order);
+            return;
+        }
+
+        // Back-compat: redirect mode no longer uses receipt as the primary hop.
+        $payment_link = $this->get_or_create_payment_link($order);
 
         if (is_wp_error($payment_link)) {
             wc_add_notice(__('Payment setup failed: ', 'payplus-payment-gateway-slim') . $payment_link->get_error_message(), 'error');
@@ -1296,7 +1355,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit;
         }
 
-        $this->log('Redirecting → ' . $payment_link, 'info', $order_id);
+        $this->log('Receipt back-compat redirect → ' . $payment_link, 'info', $order_id);
         wp_redirect($payment_link); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect
         exit;
     }

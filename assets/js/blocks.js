@@ -2,14 +2,14 @@
  * PayPlus Slim — WooCommerce Blocks checkout integration.
  *
  * Supports five display modes:
- * - redirect: standard redirect to PayPlus payment page
- * - popup_iframe: opens payment page in a popup overlay
- * - inline_iframe: renders the payment page inside the selected method
- * - iframe_page: renders the payment page on WooCommerce's order-pay page
- * - embedded: renders hosted fields (PayPlus Embedded) inline
+ * - redirect: process_payment returns the PayPlus URL (browser navigates there)
+ * - popup_iframe: onCheckoutSuccess opens payment page in a popup overlay
+ * - inline_iframe: onCheckoutSuccess renders the payment page in the method box
+ * - iframe_page: process_payment redirects to order-pay; receipt renders the iframe
+ * - embedded: onCheckoutSuccess submits PayPlus Embedded (hosted fields)
  *
  * Uses WC Blocks official APIs:
- * - onCheckoutSuccess observer to intercept successful payment
+ * - onCheckoutSuccess observer to intercept successful payment (popup/inline/embedded)
  * - payment_details from Store API to receive data from process_payment
  * - CHECKOUT_STORE_KEY / PAYMENT_STORE_KEY dispatches to reset state on close
  * - CART_STORE_KEY to invalidate stale cart data

@@ -1,11 +1,11 @@
 /**
- * PayPlus Slim — Classic checkout payment-page iframe modes.
+ * PayPlus Slim — Classic checkout popup/inline payment-page iframe modes.
  *
- * Uses WooCommerce's official `checkout_place_order_success` event to intercept
- * the payment response. By modifying result.redirect to a hash fragment, WC's
- * own redirect becomes a no-op (hash change = no navigation). WC already calls
- * detachUnloadEventsOnSubmit() before this event fires, so no beforeunload hack
- * is needed.
+ * Redirect and iframe_page are handled by process_payment (PayPlus URL or
+ * order-pay). Popup/inline return payment_details; this script intercepts
+ * checkout_place_order_success, sets result.redirect to a hash (no navigation),
+ * and opens the iframe. WC already calls detachUnloadEventsOnSubmit() before
+ * this event fires.
  */
 (function ($, i18n) {
     "use strict";
