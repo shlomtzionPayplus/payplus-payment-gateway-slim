@@ -27,7 +27,6 @@
         var isSandbox = isSandboxEnvironment();
 
         toggleRows($(".payplus-slim-field-embedded"), isEmbedded);
-        toggleRows($(".payplus-slim-section-embedded"), isEmbedded);
 
         toggleRows($(".payplus-slim-field-iframe"), isIframe);
         toggleRows($(".payplus-slim-field-payment-page"), isPaymentPage);
@@ -66,6 +65,32 @@
         $(".payplus-slim-vat-no-pass-note").toggle(payingVat === "no");
 
         syncCredentialsTestUi();
+        syncSectionCards(isEmbedded);
+    }
+
+    /**
+     * Hide empty / mode-specific white section cards.
+     */
+    function syncSectionCards(isEmbedded) {
+        $(".payplus-slim-settings-section").each(function () {
+            var $section = $(this);
+
+            if ($section.hasClass("payplus-slim-settings-section--embedded")) {
+                $section.toggle(!!isEmbedded);
+                return;
+            }
+
+            var $rows = $section.find("table.form-table tr");
+            if (!$rows.length) {
+                $section.show();
+                return;
+            }
+
+            var anyVisible = $rows.toArray().some(function (row) {
+                return $(row).css("display") !== "none";
+            });
+            $section.toggle(anyVisible);
+        });
     }
 
     function ensureNoPassVatWarning() {
@@ -345,6 +370,103 @@
         );
     }
 
+    /**
+     * Floating Save on the inline-end side while dirty and the bottom Save
+     * is off-screen (RTL-aware via CSS inset-inline-end).
+     */
+    function initStickySave() {
+        if (!$(".payplus-slim-settings").length) {
+            return;
+        }
+
+        var $form = $("#mainform");
+        var $submitWrap = $form.find("p.submit").first();
+        var $original = $submitWrap
+            .find(
+                ".woocommerce-save-button, button[name='save'], input[name='save']"
+            )
+            .first();
+
+        if (!$form.length || !$submitWrap.length || !$original.length) {
+            return;
+        }
+
+        var label =
+            $.trim($original.text()) ||
+            $original.val() ||
+            (window.payplusSlimAdmin &&
+                window.payplusSlimAdmin.i18n &&
+                window.payplusSlimAdmin.i18n.saveChanges) ||
+            "Save changes";
+
+        var $float = $(
+            '<div class="payplus-slim-sticky-save" aria-hidden="true">' +
+                '<button type="button" class="button button-primary components-button is-primary payplus-slim-sticky-save__btn"></button>' +
+                "</div>"
+        );
+        $float.find("button").text(label);
+        $("body").append($float);
+
+        var dirty = false;
+        var bottomInView = false;
+
+        function refresh() {
+            var show = dirty && !bottomInView;
+            $float.toggleClass("is-visible", show);
+            $float.attr("aria-hidden", show ? "false" : "true");
+        }
+
+        function markDirty() {
+            if (dirty) {
+                return;
+            }
+            dirty = true;
+            refresh();
+        }
+
+        $form.on("change input", "input, textarea, select", function (event) {
+            if ($(event.target).closest(".payplus-slim-credentials-test").length) {
+                return;
+            }
+            markDirty();
+        });
+
+        // WC enables .woocommerce-save-button when the form becomes dirty.
+        if (typeof MutationObserver !== "undefined" && $original[0]) {
+            new MutationObserver(function () {
+                if (!$original.prop("disabled")) {
+                    markDirty();
+                }
+            }).observe($original[0], {
+                attributes: true,
+                attributeFilter: ["disabled"],
+            });
+        }
+
+        if (typeof IntersectionObserver !== "undefined" && $submitWrap[0]) {
+            new IntersectionObserver(
+                function (entries) {
+                    entries.forEach(function (entry) {
+                        bottomInView = !!entry.isIntersecting;
+                        refresh();
+                    });
+                },
+                {
+                    root: null,
+                    threshold: 0.2,
+                }
+            ).observe($submitWrap[0]);
+        }
+
+        $float.on("click", ".payplus-slim-sticky-save__btn", function (event) {
+            event.preventDefault();
+            if ($original.prop("disabled")) {
+                $original.prop("disabled", false).removeAttr("disabled");
+            }
+            $original.trigger("click");
+        });
+    }
+
     $(function () {
         if (!$("#woocommerce_payplus-slim_display_mode").length) {
             return;
@@ -353,6 +475,7 @@
         syncVisibility();
         bindExpressGooglePayInit();
         bindCredentialsTest();
+        initStickySave();
         $(document.body).on(
             "change",
             "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button, #woocommerce_payplus-slim_paying_vat, #woocommerce_payplus-slim_fallback_vat_enabled",

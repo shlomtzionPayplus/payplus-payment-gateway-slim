@@ -29,6 +29,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $embedded_google_pay_enabled;
     private bool $embedded_apple_pay_enabled;
     private ?int $log_order_context = null;
+    /** Whether an admin settings section card is currently open. */
+    private bool $settings_section_open = false;
 
     public function __construct()
     {
@@ -126,43 +128,136 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Settings screen header with the PayPlus logo (same mark as the classic plugin).
+     * Settings screen — centered layout with white cards per title section (WC-inspired).
      */
     public function admin_options(): void
     {
-        $logo_url = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg';
+        $logo_url                    = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg';
+        $this->settings_section_open = false;
         ?>
-        <h2 class="payplus-slim-settings-title">
-            <img
-                class="payplus-slim-settings-logo"
-                src="<?php echo esc_url($logo_url); ?>"
-                alt="<?php echo esc_attr__('PayPlus', 'payplus-payment-gateway-slim'); ?>"
-            />
-            <?php echo esc_html($this->get_method_title()); ?>
-            <?php
-            /* translators: %s: plugin version */
-            echo esc_html(sprintf('(%s)', PAYPLUS_SLIM_VERSION));
-            ?>
-        </h2>
-        <?php echo wp_kses_post(wpautop($this->get_method_description())); ?>
-        <p>
-            <?php
-            echo wp_kses(
-                __('For more information about PayPlus visit <a href="https://www.payplus.co.il/wordpress" target="_blank" rel="noopener noreferrer">www.payplus.co.il/wordpress</a>', 'payplus-payment-gateway-slim'),
-                [
-                    'a' => [
-                        'href'   => [],
-                        'target' => [],
-                        'rel'    => [],
-                    ],
-                ]
-            );
-            ?>
-        </p>
-        <table class="form-table">
-            <?php $this->generate_settings_html(); ?>
-        </table>
+        <div class="payplus-slim-settings">
+            <header class="payplus-slim-settings-hero">
+                <h2 class="payplus-slim-settings-title">
+                    <img
+                        class="payplus-slim-settings-logo"
+                        src="<?php echo esc_url($logo_url); ?>"
+                        alt="<?php echo esc_attr__('PayPlus', 'payplus-payment-gateway-slim'); ?>"
+                    />
+                    <span class="payplus-slim-settings-title-text">
+                        <?php echo esc_html($this->get_method_title()); ?>
+                        <span class="payplus-slim-settings-version">
+                            <?php
+                            /* translators: %s: plugin version */
+                            echo esc_html(sprintf('(%s)', PAYPLUS_SLIM_VERSION));
+                            ?>
+                        </span>
+                    </span>
+                </h2>
+                <div class="payplus-slim-settings-hero__desc">
+                    <?php echo wp_kses_post(wpautop($this->get_method_description())); ?>
+                    <p class="payplus-slim-settings-hero__link">
+                        <?php
+                        echo wp_kses(
+                            __('For more information about PayPlus visit <a href="https://www.payplus.co.il/wordpress" target="_blank" rel="noopener noreferrer">www.payplus.co.il/wordpress</a>', 'payplus-payment-gateway-slim'),
+                            [
+                                'a' => [
+                                    'href'   => [],
+                                    'target' => [],
+                                    'rel'    => [],
+                                ],
+                            ]
+                        );
+                        ?>
+                    </p>
+                </div>
+            </header>
+
+            <div class="payplus-slim-settings-sections">
+                <table class="form-table">
+                    <?php $this->generate_settings_html(); ?>
+                </table>
+                <?php
+                if ($this->settings_section_open) {
+                    echo '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- closing structural wrappers from generate_title_html().
+                    $this->settings_section_open = false;
+                }
+                ?>
+            </div>
+        </div>
         <?php
+    }
+
+    /**
+     * Append the default checked/unchecked state to checkbox labels.
+     *
+     * @param string $key  Field key.
+     * @param array  $data Field data.
+     */
+    public function generate_checkbox_html($key, $data): string
+    {
+        $data = wp_parse_args(
+            $data,
+            [
+                'label'   => '',
+                'default' => 'no',
+            ]
+        );
+
+        $label = (string) $data['label'];
+        if ($label !== '' && strpos($label, '(Default -') === false) {
+            $suffix = ($data['default'] === 'yes')
+                ? __('(Default - Checked)', 'payplus-payment-gateway-slim')
+                : __('(Default - Unchecked)', 'payplus-payment-gateway-slim');
+            $data['label'] = $label . ' ' . $suffix;
+        }
+
+        return parent::generate_checkbox_html($key, $data);
+    }
+
+    /**
+     * Wrap each type=title group in a white settings card (keeps fields inside #mainform).
+     *
+     * @param string $key  Field key.
+     * @param array  $data Field data.
+     */
+    public function generate_title_html($key, $data): string
+    {
+        $field_key = $this->get_field_key($key);
+        $data      = wp_parse_args(
+            $data,
+            [
+                'title'       => '',
+                'class'       => '',
+                'description' => '',
+            ]
+        );
+
+        $section_class = trim('payplus-slim-settings-section ' . (string) $data['class']);
+
+        ob_start();
+        ?>
+            </table>
+            <?php if ($this->settings_section_open) : ?>
+                </div><!-- .payplus-slim-settings-section__controls -->
+                </div><!-- .payplus-slim-settings-section -->
+            <?php endif; ?>
+            <div class="<?php echo esc_attr($section_class); ?>">
+                <div class="payplus-slim-settings-section__details">
+                    <h3 class="wc-settings-sub-title" id="<?php echo esc_attr($field_key); ?>">
+                        <?php echo wp_kses_post($data['title']); ?>
+                    </h3>
+                    <?php if (!empty($data['description'])) : ?>
+                        <div class="payplus-slim-settings-section__description">
+                            <?php echo wp_kses_post($data['description']); ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <div class="payplus-slim-settings-section__controls">
+                    <table class="form-table">
+        <?php
+        $this->settings_section_open = true;
+
+        return (string) ob_get_clean();
     }
 
     protected function is_primary_gateway(): bool
@@ -610,8 +705,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'embedded_section' => [
                 'title'       => __('PayPlus Embedded', 'payplus-payment-gateway-slim'),
                 'type'        => 'title',
-                'description' => '<span class="payplus-slim-section-embedded" hidden></span>'
-                    . esc_html__('Settings for the PayPlus Embedded checkout form. Shown only when Display Mode is PayPlus Embedded.', 'payplus-payment-gateway-slim'),
+                'class'       => 'payplus-slim-settings-section--embedded',
+                'description' => esc_html__('Settings for the PayPlus Embedded checkout form. Shown only when Display Mode is PayPlus Embedded.', 'payplus-payment-gateway-slim'),
             ],
             'show_hosted_amount' => [
                 'title'       => __('Show Amount in Embedded Form', 'payplus-payment-gateway-slim'),

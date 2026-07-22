@@ -105,6 +105,7 @@ add_action('plugins_loaded', function () {
                         'credentialsTesting' => __('Testing credentials…', 'payplus-payment-gateway-slim'),
                         'credentialsNeedKeys' => __('Enter API Key, Secret Key, and Payment Page UID first.', 'payplus-payment-gateway-slim'),
                         'credentialsFailed' => __('Credentials test failed.', 'payplus-payment-gateway-slim'),
+                        'saveChanges' => __('Save changes', 'payplus-payment-gateway-slim'),
                     ],
                 ]
             );

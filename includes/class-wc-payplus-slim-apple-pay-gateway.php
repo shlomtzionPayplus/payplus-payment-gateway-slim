@@ -69,20 +69,30 @@ class WC_PayPlus_Slim_Apple_Pay_Gateway extends WC_PayPlus_Slim_Gateway
         $settings_url = admin_url('admin.php?page=wc-settings&tab=checkout&section=payplus-slim');
         $logo_url     = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg';
         ?>
-        <h2 class="payplus-slim-settings-title">
-            <img
-                class="payplus-slim-settings-logo payplus-slim-settings-logo--apple"
-                src="<?php echo esc_url($logo_url); ?>"
-                alt="<?php echo esc_attr__('Apple Pay', 'payplus-payment-gateway-slim'); ?>"
-            />
-            <?php esc_html_e('PayPlus Slim — Apple Pay', 'payplus-payment-gateway-slim'); ?>
-        </h2>
-        <p>
-            <?php esc_html_e('This payment option uses the main PayPlus Slim credentials and payment-page settings.', 'payplus-payment-gateway-slim'); ?>
-            <a href="<?php echo esc_url($settings_url); ?>">
-                <?php esc_html_e('Configure it in the PayPlus Slim settings.', 'payplus-payment-gateway-slim'); ?>
-            </a>
-        </p>
+        <div class="payplus-slim-settings-redirect">
+            <header class="payplus-slim-settings-hero">
+                <h2 class="payplus-slim-settings-title">
+                    <img
+                        class="payplus-slim-settings-logo payplus-slim-settings-logo--apple"
+                        src="<?php echo esc_url($logo_url); ?>"
+                        alt="<?php echo esc_attr__('Apple Pay', 'payplus-payment-gateway-slim'); ?>"
+                    />
+                    <span class="payplus-slim-settings-title-text">
+                        <?php esc_html_e('PayPlus Slim — Apple Pay', 'payplus-payment-gateway-slim'); ?>
+                    </span>
+                </h2>
+                <div class="payplus-slim-settings-hero__desc">
+                    <p>
+                        <?php esc_html_e('This payment option uses the main PayPlus Slim credentials and payment-page settings.', 'payplus-payment-gateway-slim'); ?>
+                    </p>
+                    <p class="payplus-slim-settings-hero__link">
+                        <a href="<?php echo esc_url($settings_url); ?>">
+                            <?php esc_html_e('Configure it in the PayPlus Slim settings.', 'payplus-payment-gateway-slim'); ?>
+                        </a>
+                    </p>
+                </div>
+            </header>
+        </div>
         <?php
     }
 }
