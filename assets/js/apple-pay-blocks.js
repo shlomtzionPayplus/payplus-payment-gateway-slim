@@ -60,13 +60,16 @@
         document.head.appendChild(script);
     };
 
-    const pollForCompletion = (orderId, orderReceivedUrl) => {
+    const getAjaxUrl = (endpoint) =>
+        (gatewayData.ajaxUrl || "").toString().replace("%%endpoint%%", endpoint);
+
+    const pollForCompletion = (orderId, orderKey, orderReceivedUrl) => {
         if (!orderId) return () => {};
 
         const interval = window.setInterval(() => {
-            const url = new URL(gatewayData.ajaxUrl);
-            url.searchParams.set("action", "payplus_slim_check_order");
-            url.searchParams.set("order_id", orderId);
+            const url = new URL(getAjaxUrl("payplus_slim_check_order"), window.location.origin);
+            url.searchParams.set("order_id", String(orderId));
+            url.searchParams.set("order_key", orderKey || "");
             url.searchParams.set("nonce", gatewayData.pollNonce || "");
 
             window
@@ -84,14 +87,14 @@
         return () => window.clearInterval(interval);
     };
 
-    const PaymentIframe = ({ paymentUrl, orderReceivedUrl, orderId, className }) => {
+    const PaymentIframe = ({ paymentUrl, orderReceivedUrl, orderId, orderKey, className }) => {
         useEffect(() => {
             ensureApplePayBridge();
         }, []);
 
         useEffect(
-            () => pollForCompletion(orderId, orderReceivedUrl),
-            [orderId, orderReceivedUrl]
+            () => pollForCompletion(orderId, orderKey, orderReceivedUrl),
+            [orderId, orderKey, orderReceivedUrl]
         );
 
         return createElement(
@@ -115,7 +118,7 @@
         );
     };
 
-    const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, onClose }) => {
+    const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, orderKey, onClose }) => {
         useEffect(() => {
             const onKeyDown = (event) => {
                 if (event.key === "Escape") onClose();
@@ -153,6 +156,7 @@
                     paymentUrl,
                     orderReceivedUrl,
                     orderId,
+                    orderKey,
                     className: "payplus-slim-apple-pay-popup-frame",
                 })
             )
@@ -231,6 +235,7 @@
                     paymentUrl: details.payplus_slim_payment_url,
                     orderReceivedUrl: details.payplus_slim_received_url || "",
                     orderId: details.payplus_slim_order_id || 0,
+                    orderKey: details.payplus_slim_order_key || "",
                     mode: isInline ? "inline" : "popup",
                 });
 
@@ -357,7 +362,8 @@
         edit: createElement(() =>
             description ? createElement("p", null, description) : null
         ),
-        canMakePayment: () => canMakeApplePayPayments(),
+        canMakePayment: () =>
+            gatewayData.isConfigured !== false && canMakeApplePayPayments(),
         ariaLabel: title,
         supports: {
             features: gatewayData.supports || ["products"],

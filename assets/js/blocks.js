@@ -70,6 +70,8 @@
     const payplusLogoUrl = gatewayData.payplusLogoUrl || "";
     const ajaxUrl = gatewayData.ajaxUrl || "";
     const pollNonce = gatewayData.pollNonce || "";
+    const getAjaxUrl = (endpoint) =>
+        (ajaxUrl || "").toString().replace("%%endpoint%%", endpoint);
 
     const { select, subscribe } = data;
 
@@ -103,18 +105,16 @@
 
     // ─── Popup Overlay Component ─────────────────────────────────────────────────
 
-    const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, onClose }) => {
+    const PopupOverlay = ({ paymentUrl, orderReceivedUrl, orderId, orderKey, onClose }) => {
         useEffect(() => {
             if (!orderId) return;
 
             const interval = setInterval(() => {
-                fetch(
-                    ajaxUrl +
-                        "?action=payplus_slim_check_order&order_id=" +
-                        orderId +
-                        "&nonce=" +
-                        pollNonce
-                )
+                const url = new URL(getAjaxUrl("payplus_slim_check_order"), window.location.origin);
+                url.searchParams.set("order_id", String(orderId));
+                url.searchParams.set("order_key", orderKey || "");
+                url.searchParams.set("nonce", pollNonce);
+                fetch(url.toString(), { credentials: "same-origin" })
                     .then((r) => r.json())
                     .then((res) => {
                         if (res.success && res.data && res.data.completed) {
@@ -126,7 +126,7 @@
             }, 3000);
 
             return () => clearInterval(interval);
-        }, [orderId, orderReceivedUrl]);
+        }, [orderId, orderKey, orderReceivedUrl]);
 
         useEffect(() => {
             ensureApplePayBridge();
@@ -173,7 +173,7 @@
         );
     };
 
-    const InlinePaymentFrame = ({ paymentUrl, orderReceivedUrl, orderId }) => {
+    const InlinePaymentFrame = ({ paymentUrl, orderReceivedUrl, orderId, orderKey }) => {
         useEffect(() => {
             ensureApplePayBridge();
         }, []);
@@ -182,13 +182,11 @@
             if (!orderId) return;
 
             const interval = setInterval(() => {
-                fetch(
-                    ajaxUrl +
-                        "?action=payplus_slim_check_order&order_id=" +
-                        orderId +
-                        "&nonce=" +
-                        pollNonce
-                )
+                const url = new URL(getAjaxUrl("payplus_slim_check_order"), window.location.origin);
+                url.searchParams.set("order_id", String(orderId));
+                url.searchParams.set("order_key", orderKey || "");
+                url.searchParams.set("nonce", pollNonce);
+                fetch(url.toString(), { credentials: "same-origin" })
                     .then((r) => r.json())
                     .then((res) => {
                         if (res.success && res.data && res.data.completed) {
@@ -200,7 +198,7 @@
             }, 3000);
 
             return () => clearInterval(interval);
-        }, [orderId, orderReceivedUrl]);
+        }, [orderId, orderKey, orderReceivedUrl]);
 
         return createElement(
             "div",
@@ -276,10 +274,11 @@
         valueEl.textContent = symbol + parseFloat(amount).toFixed(2);
     }
 
-    function updateHostedAmount(orderId) {
-        let body = "action=payplus_slim_update_hosted&nonce=" + encodeURIComponent(confirmNonce);
+    function updateHostedAmount(orderId, orderKey) {
+        let body = "nonce=" + encodeURIComponent(confirmNonce);
         if (orderId) {
             body += "&order_id=" + encodeURIComponent(orderId);
+            body += "&order_key=" + encodeURIComponent(orderKey || "");
         }
 
         // Serialize updates so the final order-binding request can never be
@@ -287,7 +286,7 @@
         hostedAmountUpdateQueue = hostedAmountUpdateQueue
             .catch(() => null)
             .then(() =>
-                fetch(ajaxUrl, {
+                fetch(getAjaxUrl("payplus_slim_update_hosted"), {
                     method: "POST",
                     headers: { "Content-Type": "application/x-www-form-urlencoded" },
                     body,
@@ -311,10 +310,10 @@
     }
 
     function regenerateHostedPage() {
-        return fetch(ajaxUrl, {
+        return fetch(getAjaxUrl("payplus_slim_regenerate_hosted"), {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: "action=payplus_slim_regenerate_hosted&nonce=" + encodeURIComponent(confirmNonce),
+            body: "nonce=" + encodeURIComponent(confirmNonce),
         }).then((r) => r.json());
     }
 
@@ -837,6 +836,7 @@
         const [popupData, setPopupData] = useState(null);
         const hfRef = useRef(null);
         const pendingOrderIdRef = useRef(null);
+        const pendingOrderKeyRef = useRef("");
         const confirmInFlightRef = useRef(false);
         const inlinePaymentOpenRef = useRef(false);
         const inlineCartRevisionRef = useRef("");
@@ -981,14 +981,16 @@
                     }
                     confirmInFlightRef.current = true;
 
-                    fetch(ajaxUrl, {
+                    fetch(getAjaxUrl("payplus_slim_confirm_hosted"), {
                         method: "POST",
                         headers: { "Content-Type": "application/x-www-form-urlencoded" },
                         body:
-                            "action=payplus_slim_confirm_hosted&nonce=" +
+                            "nonce=" +
                             encodeURIComponent(confirmNonce) +
                             "&order_id=" +
                             encodeURIComponent(orderId) +
+                            "&order_key=" +
+                            encodeURIComponent(pendingOrderKeyRef.current || "") +
                             "&page_request_uid=" +
                             encodeURIComponent(detail.data.page_request_uid || hostedData.page_request_uid || "") +
                             "&transaction_uid=" +
@@ -1090,6 +1092,7 @@
                         orderReceivedUrl:
                             details.payplus_slim_received_url || "",
                         orderId: details.payplus_slim_order_id || 0,
+                        orderKey: details.payplus_slim_order_key || "",
                         mode: isInline ? "inline" : "popup",
                     });
 
@@ -1106,6 +1109,7 @@
                     setIsProcessing(true);
                     // Store order ID from WC response for confirm call
                     pendingOrderIdRef.current = details.payplus_slim_order_id || null;
+                    pendingOrderKeyRef.current = details.payplus_slim_order_key || "";
 
                     try {
                         dispatch(CART_STORE_KEY).setIsCartDataStale(true);
@@ -1115,7 +1119,10 @@
                     // hosted page mounted in this browser with the full order
                     // payload (including more_info=<order ID>) and do not
                     // charge until PayPlus confirms that update.
-                    const bound = await updateHostedAmount(pendingOrderIdRef.current);
+                    const bound = await updateHostedAmount(
+                        pendingOrderIdRef.current,
+                        pendingOrderKeyRef.current
+                    );
                     if (!bound || !bound.success) {
                         setError(
                             bound && bound.data && bound.data.message
@@ -1296,6 +1303,7 @@
                         paymentUrl: popupData.paymentUrl,
                         orderReceivedUrl: popupData.orderReceivedUrl,
                         orderId: popupData.orderId,
+                        orderKey: popupData.orderKey || "",
                         onClose: closePopup,
                     }),
                     document.body
@@ -1310,6 +1318,7 @@
                     paymentUrl: popupData.paymentUrl,
                     orderReceivedUrl: popupData.orderReceivedUrl,
                     orderId: popupData.orderId,
+                    orderKey: popupData.orderKey || "",
                 })
             );
         }
@@ -1348,7 +1357,7 @@
         edit: createElement(() =>
             description ? createElement("p", null, description) : null
         ),
-        canMakePayment: () => true,
+        canMakePayment: () => gatewayData.isConfigured !== false,
         ariaLabel: title,
         supports: {
             features: gatewayData.supports || ["products"],

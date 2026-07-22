@@ -81,9 +81,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             add_action('woocommerce_api_payplus_slim_gateway', [$this, 'handle_return']);
             add_action('woocommerce_api_payplus_slim_callback', [$this, 'handle_callback']);
 
-            add_action('wp_ajax_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
-            add_action('wp_ajax_nopriv_payplus_slim_get_payment_link', [$this, 'ajax_get_payment_link']);
-
             // Render the hosted-fields markup ONCE, outside the payment box that WC
             // replaces via AJAX on every checkout update (address/shipping/coupon
             // changes). JS relocates it into place instead of recreating it, so the
@@ -92,6 +89,32 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             add_action('woocommerce_before_checkout_form', [$this, 'render_hosted_fields_store']);
             add_action('woocommerce_pay_order_before_payment', [$this, 'render_hosted_fields_store']);
         }
+    }
+
+    /**
+     * WooCommerce storefront AJAX URL template (%%endpoint%% → wc-ajax action).
+     */
+    public static function get_wc_ajax_url(string $endpoint = '%%endpoint%%'): string
+    {
+        if (!class_exists('WC_AJAX')) {
+            return admin_url('admin-ajax.php');
+        }
+
+        return WC_AJAX::get_endpoint($endpoint);
+    }
+
+    /**
+     * Hide the method when API credentials for the active environment are incomplete.
+     */
+    public function is_available(): bool
+    {
+        if (!parent::is_available()) {
+            return false;
+        }
+
+        return $this->api_key !== ''
+            && $this->secret_key !== ''
+            && $this->payment_page_uid !== '';
     }
 
     protected function configure_gateway_identity(): void
@@ -720,7 +743,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'transaction_type' => [
                 'title'       => __('Transaction Type', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Charge captures immediately and always runs WooCommerce payment_complete() first. Authorization (J5) reserves funds and sets the order to On Hold until you capture — same pattern as Stripe Capture.', 'payplus-payment-gateway-slim'),
+                'description' => __('Charge captures immediately and always runs WooCommerce payment_complete() first. Authorization (J5) reserves funds and sets the order to On Hold without payment_complete(). Capture from WooCommerce is not available in Slim — complete capture in the PayPlus dashboard if needed.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'class'       => 'payplus-slim-field-transaction-type',
                 'options'     => [
@@ -1014,7 +1037,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
 
         wp_localize_script('payplus-slim-checkout', 'payplusSlim', [
-            'ajaxUrl'           => admin_url('admin-ajax.php'),
+            'ajaxUrl'           => self::get_wc_ajax_url(),
             'pollNonce'         => wp_create_nonce('payplus_slim_poll'),
             'iframeHeight'      => $this->iframe_height,
             'displayMode'       => $checkout_display_mode,
@@ -1072,7 +1095,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         wp_localize_script('payplus-slim-hosted', 'payplusHosted', [
             'hostedResponse'   => $hosted_data,
-            'ajaxUrl'          => admin_url('admin-ajax.php'),
+            'ajaxUrl'          => self::get_wc_ajax_url(),
             'confirmNonce'     => wp_create_nonce('payplus_slim_hosted_confirm'),
             'maxInstallments'  => $this->max_installments,
             'isRtl'            => is_rtl(),
@@ -1152,7 +1175,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      * Process payment.
      * - Redirect: returns the PayPlus payment URL.
      * - iframe_page: generates the link, then sends the customer to order-pay.
-     * - Popup/inline/embedded: returns payment_details for checkout JS; fallback redirect is order-received.
+     * - Popup/inline/embedded: returns payment_details for checkout JS; redirect is a same-page hash no-op.
      */
     public function process_payment($order_id): array
     {
@@ -1190,12 +1213,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             $this->log_payment('process_payment completed | embedded hosted fields ready for charge', 'info', $order_id);
 
-            // JS intercepts payment_details; order-received is only a fallback.
+            // JS intercepts payment_details; hash redirect is a no-op if JS fails.
             return [
                 'result'                     => 'success',
-                'redirect'                   => $order_received_url,
+                'redirect'                   => '#payplus-slim-processing',
                 'payplus_slim_hosted_fields' => true,
                 'payplus_slim_order_id'      => $order_id,
+                'payplus_slim_order_key'     => $order->get_order_key(),
                 'payplus_slim_received_url'  => $order_received_url,
             ];
         }
@@ -1229,15 +1253,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $order_id
             );
 
-            // JS intercepts payment_details on checkout; order-received is fallback.
+            // JS intercepts payment_details on checkout; hash redirect is a no-op if JS fails.
             return [
                 'result'                      => 'success',
-                'redirect'                    => $order_received_url,
+                'redirect'                    => '#payplus-slim-processing',
                 'payplus_slim_payment_iframe' => true,
                 'payplus_slim_popup'          => $is_popup,
                 'payplus_slim_inline'         => !$is_popup,
                 'payplus_slim_payment_url'    => $payment_link,
                 'payplus_slim_order_id'       => $order_id,
+                'payplus_slim_order_key'      => $order->get_order_key(),
                 'payplus_slim_received_url'   => $order_received_url,
                 'payplus_slim_gateway_id'     => $this->id,
             ];
@@ -1272,6 +1297,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus_slim_iframe_page'  => true,
                 'payplus_slim_payment_url'  => $payment_link,
                 'payplus_slim_order_id'     => $order_id,
+                'payplus_slim_order_key'    => $order->get_order_key(),
                 'payplus_slim_received_url' => $order_received_url,
             ];
         }
@@ -1361,20 +1387,31 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
+     * wc-ajax: poll order status for payment-page iframe modes.
+     */
+    public function ajax_check_order(): void
+    {
+        check_ajax_referer('payplus_slim_poll', 'nonce');
+
+        $order = $this->get_order_from_request();
+        if (!$order || !$this->can_access_order_request($order)) {
+            wp_send_json_error(null, 403);
+        }
+
+        $completed = in_array($order->get_status(), ['processing', 'completed', 'on-hold'], true);
+        wp_send_json_success(['completed' => $completed]);
+    }
+
+    /**
      * AJAX handler — returns the payment page link for popup mode (used by blocks checkout).
      */
     public function ajax_get_payment_link(): void
     {
         check_ajax_referer('payplus_slim_poll', 'nonce');
 
-        $order_id = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
-        if (!$order_id) {
-            wp_send_json_error(['message' => 'Missing order ID'], 400);
-        }
-
-        $order = wc_get_order($order_id);
-        if (!$order) {
-            wp_send_json_error(['message' => 'Order not found'], 404);
+        $order = $this->get_order_from_request();
+        if (!$order || !$this->can_access_order_request($order) || !$this->is_payplus_slim_order($order)) {
+            wp_send_json_error(['message' => 'Order not found'], 403);
         }
 
         $payment_link = $this->generate_payment_link($order);
@@ -1419,6 +1456,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             var orderReceivedUrl = <?php echo wp_json_encode($received_url); ?>;
             var checkoutUrl = <?php echo wp_json_encode($checkout_url); ?>;
             var orderId = <?php echo (int) $order->get_id(); ?>;
+            var orderKey = <?php echo wp_json_encode($order->get_order_key()); ?>;
+            var pollUrl = <?php echo wp_json_encode(self::get_wc_ajax_url('payplus_slim_check_order')); ?>;
+            var pollNonce = <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>;
             var pollInterval;
 
             function closePopup() {
@@ -1433,7 +1473,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
             // Poll order status to detect when payment completes
             pollInterval = setInterval(function() {
-                fetch(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?> + '?action=payplus_slim_check_order&order_id=' + orderId + '&nonce=' + <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>)
+                var url = new URL(pollUrl, window.location.origin);
+                url.searchParams.set('order_id', String(orderId));
+                url.searchParams.set('order_key', orderKey);
+                url.searchParams.set('nonce', pollNonce);
+                fetch(url.toString(), { credentials: 'same-origin' })
                     .then(function(r) { return r.json(); })
                     .then(function(res) {
                         if (res.success && res.data && res.data.completed) {
@@ -1500,9 +1544,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         <script>
         (function () {
             var timer = window.setInterval(function () {
-                var url = new URL(<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>);
-                url.searchParams.set('action', 'payplus_slim_check_order');
+                var url = new URL(<?php echo wp_json_encode(self::get_wc_ajax_url('payplus_slim_check_order')); ?>, window.location.origin);
                 url.searchParams.set('order_id', <?php echo (int) $order->get_id(); ?>);
+                url.searchParams.set('order_key', <?php echo wp_json_encode($order->get_order_key()); ?>);
                 url.searchParams.set('nonce', <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>);
 
                 window.fetch(url.toString(), { credentials: 'same-origin' })
@@ -2059,6 +2103,66 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
+     * Any Slim gateway id (main + wallet sub-gateways).
+     */
+    private function is_payplus_slim_order(WC_Order $order): bool
+    {
+        $method = (string) $order->get_payment_method();
+
+        return $method === 'payplus-slim'
+            || strpos($method, 'payplus-slim-') === 0;
+    }
+
+    /**
+     * Resolve order_id from GET/POST (wc-ajax poll uses GET).
+     */
+    private function get_order_from_request(): ?WC_Order
+    {
+        $order_id = 0;
+        if (isset($_REQUEST['order_id'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $order_id = absint(wp_unslash($_REQUEST['order_id'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        }
+
+        if (!$order_id) {
+            return null;
+        }
+
+        $order = wc_get_order($order_id);
+
+        return $order instanceof WC_Order ? $order : null;
+    }
+
+    /**
+     * Order-scoped storefront AJAX must prove ownership via order_key,
+     * checkout session, or logged-in customer match.
+     */
+    private function can_access_order_request(WC_Order $order): bool
+    {
+        $order_key = '';
+        if (isset($_REQUEST['order_key'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $order_key = wc_clean(wp_unslash($_REQUEST['order_key'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        }
+
+        if ($order_key !== '' && hash_equals($order->get_order_key(), $order_key)) {
+            return true;
+        }
+
+        if (function_exists('WC') && WC()->session) {
+            $awaiting = absint(WC()->session->get('order_awaiting_payment'));
+            if ($awaiting && $awaiting === $order->get_id()) {
+                return true;
+            }
+        }
+
+        $user_id = get_current_user_id();
+        if ($user_id && (int) $order->get_customer_id() === $user_id) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Update the hosted payment page with real order data after WC creates the order.
      */
     public function update_hosted_page(WC_Order $order): bool
@@ -2148,9 +2252,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->set_log_order_context($order_id);
 
         $order = wc_get_order($order_id);
-        if (!$order) {
-            $this->log_payment('confirm_hosted_payment failed | order not found', 'error', $order_id);
-            wp_send_json_error(['message' => 'Order not found'], 404);
+        if (!$order || !$this->can_access_order_request($order) || !$this->is_payplus_slim_order($order)) {
+            $this->log_payment('confirm_hosted_payment failed | order access denied', 'error', $order_id);
+            wp_send_json_error(['message' => 'Order not found'], 403);
         }
 
         $this->log_payment_page_response(
@@ -2253,8 +2357,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $order_id = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
         if ($order_id) {
             $order = wc_get_order($order_id);
-            if (!$order || !$this->order_belongs_to_gateway($order)) {
-                wp_send_json_error(['message' => 'Invalid PayPlus order'], 400);
+            if (
+                !$order
+                || !$this->can_access_order_request($order)
+                || !$this->order_belongs_to_gateway($order)
+            ) {
+                wp_send_json_error(['message' => 'Invalid PayPlus order'], 403);
             }
 
             $this->set_log_order_context($order_id);

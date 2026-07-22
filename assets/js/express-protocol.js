@@ -30,9 +30,21 @@
         };
     }
 
+    function resolveAjaxUrl(ajaxUrl, action) {
+        var url = (ajaxUrl || "").toString();
+        if (url.indexOf("%%endpoint%%") !== -1) {
+            return url.replace("%%endpoint%%", action);
+        }
+        return url;
+    }
+
     function postJson(ajaxUrl, action, nonce, extra) {
+        var url = resolveAjaxUrl(ajaxUrl, action);
         var body = new URLSearchParams();
-        body.set("action", action);
+        // Legacy admin-ajax URLs still need action= in the body.
+        if (url === (ajaxUrl || "").toString()) {
+            body.set("action", action);
+        }
         body.set("nonce", nonce);
         if (extra) {
             Object.keys(extra).forEach(function (key) {
@@ -48,7 +60,7 @@
             });
         }
 
-        return fetch(ajaxUrl, {
+        return fetch(url, {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -181,8 +193,11 @@
                 };
 
                 // Nested POST for PHP: obj[token], obj[contact][email], ...
+                var chargeUrl = resolveAjaxUrl(ajaxUrl, "payplus_slim_express_charge");
                 var body = new URLSearchParams();
-                body.set("action", "payplus_slim_express_charge");
+                if (chargeUrl === (ajaxUrl || "").toString()) {
+                    body.set("action", "payplus_slim_express_charge");
+                }
                 body.set("nonce", nonce);
                 body.set("obj[method]", additionalData.method);
                 body.set("obj[token]", additionalData.token || "");
@@ -204,7 +219,7 @@
                     );
                 }
 
-                fetch(ajaxUrl, {
+                fetch(chargeUrl, {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {

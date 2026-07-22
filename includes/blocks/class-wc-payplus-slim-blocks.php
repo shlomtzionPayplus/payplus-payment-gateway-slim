@@ -104,8 +104,9 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'supports'     => ['products'],
             'displayMode'  => $display_mode,
             'iframeHeight' => (int) ($this->settings['iframe_height'] ?? 600),
-            'ajaxUrl'      => admin_url('admin-ajax.php'),
+            'ajaxUrl'      => WC_PayPlus_Slim_Gateway::get_wc_ajax_url(),
             'pollNonce'    => wp_create_nonce('payplus_slim_poll'),
+            'isConfigured' => $this->is_active(),
             'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
             'creditCardLabel' => __('Credit card', 'payplus-payment-gateway-slim'),
             'poweredByLabel'  => __('Powered by', 'payplus-payment-gateway-slim'),
@@ -207,6 +208,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
         $payment_details['payplus_slim_inline']         = !$is_popup;
         $payment_details['payplus_slim_payment_url']    = $payment_link;
         $payment_details['payplus_slim_order_id']       = $order->get_id();
+        $payment_details['payplus_slim_order_key']      = $order->get_order_key();
         $payment_details['payplus_slim_received_url']   = $order->get_checkout_order_received_url();
         $result->set_payment_details($payment_details);
 
@@ -230,6 +232,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
         $payment_details = (array) $result->payment_details;
         $payment_details['payplus_slim_hosted_fields'] = true;
         $payment_details['payplus_slim_order_id']      = $order->get_id();
+        $payment_details['payplus_slim_order_key']     = $order->get_order_key();
         $payment_details['payplus_slim_received_url']  = $order->get_checkout_order_received_url();
         $result->set_payment_details($payment_details);
 
@@ -306,8 +309,9 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'supports'         => ['products'],
             'displayMode'      => $this->get_display_mode(),
             'iframeHeight'     => (int) ($this->settings['iframe_height'] ?? 600),
-            'ajaxUrl'          => admin_url('admin-ajax.php'),
+            'ajaxUrl'          => WC_PayPlus_Slim_Gateway::get_wc_ajax_url(),
             'pollNonce'        => wp_create_nonce('payplus_slim_poll'),
+            'isConfigured'     => $this->is_active(),
             'googlePayIconUrl' => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/google-g.svg',
             'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
         ];
@@ -379,8 +383,9 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'supports'        => ['products'],
             'displayMode'     => $this->get_display_mode(),
             'iframeHeight'    => (int) ($this->settings['iframe_height'] ?? 600),
-            'ajaxUrl'         => admin_url('admin-ajax.php'),
+            'ajaxUrl'         => WC_PayPlus_Slim_Gateway::get_wc_ajax_url(),
             'pollNonce'         => wp_create_nonce('payplus_slim_poll'),
+            'isConfigured'      => $this->is_active(),
             'applePayIconUrl'   => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/apple-pay.svg',
             'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
         ];

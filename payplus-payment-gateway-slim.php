@@ -7,6 +7,8 @@
  * Requires Plugins: woocommerce
  * Requires at least: 6.2
  * Requires PHP: 7.4
+ * WC requires at least: 8.2
+ * WC tested up to: 10.8
  * Author: PayPlus LTD
  * Author URI: https://www.payplus.co.il/
  * License: GPLv2 or later
@@ -23,6 +25,14 @@ define('PAYPLUS_SLIM_PLUGIN_BASENAME', plugin_basename(__FILE__));
 
 define('PAYPLUS_SLIM_API_URL_PRODUCTION', 'https://restapi.payplus.co.il/api/v1.0/');
 define('PAYPLUS_SLIM_API_URL_DEV', 'https://restapidev.payplus.co.il/api/v1.0/');
+
+add_action('init', function () {
+    load_plugin_textdomain(
+        'payplus-payment-gateway-slim',
+        false,
+        dirname(PAYPLUS_SLIM_PLUGIN_BASENAME) . '/languages'
+    );
+});
 
 add_action('before_woocommerce_init', function () {
     if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
@@ -116,68 +126,58 @@ add_action('plugins_loaded', function () {
         }
     });
 
-    // AJAX: order status polling for payment-page iframe modes.
-    $poll_handler = function () {
-        check_ajax_referer('payplus_slim_poll', 'nonce');
-
-        $order_id = isset($_GET['order_id']) ? absint($_GET['order_id']) : 0;
-        if (!$order_id) {
-            wp_send_json_error(null, 400);
+    $get_primary_gateway = static function (): ?WC_PayPlus_Slim_Gateway {
+        if (!function_exists('WC') || !WC()->payment_gateways()) {
+            return null;
         }
+        $gateways = WC()->payment_gateways()->payment_gateways();
+        $gateway  = $gateways['payplus-slim'] ?? null;
 
-        $order = wc_get_order($order_id);
-        if (!$order) {
-            wp_send_json_error(null, 404);
-        }
-
-        $completed = in_array($order->get_status(), ['processing', 'completed', 'on-hold'], true);
-        wp_send_json_success(['completed' => $completed]);
+        return $gateway instanceof WC_PayPlus_Slim_Gateway ? $gateway : null;
     };
 
-    add_action('wp_ajax_payplus_slim_check_order', $poll_handler);
-    add_action('wp_ajax_nopriv_payplus_slim_check_order', $poll_handler);
+    // Storefront endpoints use wc-ajax (Stripe-style). Admin-only stays on admin-ajax.
+    add_action('wc_ajax_payplus_slim_check_order', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
+            wp_send_json_error(null, 500);
+        }
+        $gateway->ajax_check_order();
+    });
 
-    // AJAX: confirm hosted fields payment
-    $hosted_confirm_handler = function () {
-        $gateways = WC()->payment_gateways()->get_available_payment_gateways();
-        if (isset($gateways['payplus-slim'])) {
-            $gateways['payplus-slim']->confirm_hosted_payment();
-        } else {
+    add_action('wc_ajax_payplus_slim_confirm_hosted', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
             wp_send_json_error(['message' => 'Gateway not available'], 500);
         }
-    };
+        $gateway->confirm_hosted_payment();
+    });
 
-    add_action('wp_ajax_payplus_slim_confirm_hosted', $hosted_confirm_handler);
-    add_action('wp_ajax_nopriv_payplus_slim_confirm_hosted', $hosted_confirm_handler);
-
-    // AJAX: update hosted page amount (cart changed)
-    $hosted_update_handler = function () {
-        $gateways = WC()->payment_gateways()->get_available_payment_gateways();
-        if (isset($gateways['payplus-slim'])) {
-            $gateways['payplus-slim']->ajax_update_hosted_amount();
-        } else {
+    add_action('wc_ajax_payplus_slim_update_hosted', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
             wp_send_json_error(['message' => 'Gateway not available'], 500);
         }
-    };
+        $gateway->ajax_update_hosted_amount();
+    });
 
-    add_action('wp_ajax_payplus_slim_update_hosted', $hosted_update_handler);
-    add_action('wp_ajax_nopriv_payplus_slim_update_hosted', $hosted_update_handler);
-
-    // AJAX: regenerate hosted page (after double-transaction block or page expiry)
-    $hosted_regenerate_handler = function () {
-        $gateways = WC()->payment_gateways()->get_available_payment_gateways();
-        if (isset($gateways['payplus-slim'])) {
-            $gateways['payplus-slim']->ajax_regenerate_hosted();
-        } else {
+    add_action('wc_ajax_payplus_slim_regenerate_hosted', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
             wp_send_json_error(['message' => 'Gateway not available'], 500);
         }
-    };
+        $gateway->ajax_regenerate_hosted();
+    });
 
-    add_action('wp_ajax_payplus_slim_regenerate_hosted', $hosted_regenerate_handler);
-    add_action('wp_ajax_nopriv_payplus_slim_regenerate_hosted', $hosted_regenerate_handler);
+    add_action('wc_ajax_payplus_slim_get_payment_link', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
+            wp_send_json_error(['message' => 'Gateway not available'], 500);
+        }
+        $gateway->ajax_get_payment_link();
+    });
 
-    // AJAX: verify API credentials from gateway settings (always load gateways,
-    // including when the method is disabled — do not use get_available_*).
+    // AJAX: verify API credentials from gateway settings (admin-ajax is correct here).
     add_action('wp_ajax_payplus_slim_test_credentials', function () {
         if (!function_exists('WC') || !WC()->payment_gateways()) {
             wp_send_json_error(['message' => 'WooCommerce is not available'], 500);

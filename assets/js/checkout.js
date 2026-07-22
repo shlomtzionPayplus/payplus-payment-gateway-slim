@@ -19,6 +19,10 @@
     var iframeHeight = payplusSlim.iframeHeight || 600;
     var __ = i18n.__;
 
+    function getAjaxUrl(endpoint) {
+        return (payplusSlim.ajaxUrl || "").toString().replace("%%endpoint%%", endpoint);
+    }
+
     $("form.checkout").on(
         "checkout_place_order_success",
         function (event, result) {
@@ -45,21 +49,22 @@
                 result.payplus_slim_payment_url,
                 result.payplus_slim_received_url,
                 result.payplus_slim_order_id,
+                result.payplus_slim_order_key || "",
                 result.payplus_slim_popup ? "popup" : "inline",
                 result.payplus_slim_gateway_id || "payplus-slim"
             );
         }
     );
 
-    function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, mode, gatewayId) {
+    function openPaymentFrame(paymentUrl, orderReceivedUrl, orderId, orderKey, mode, gatewayId) {
         ensureApplePayBridge();
 
         if (mode === "inline") {
-            openInline(paymentUrl, orderReceivedUrl, orderId, gatewayId);
+            openInline(paymentUrl, orderReceivedUrl, orderId, orderKey, gatewayId);
             return;
         }
 
-        openPopup(paymentUrl, orderReceivedUrl, orderId);
+        openPopup(paymentUrl, orderReceivedUrl, orderId, orderKey);
     }
 
     function ensureApplePayBridge() {
@@ -102,7 +107,7 @@
             });
     }
 
-    function openInline(paymentUrl, orderReceivedUrl, orderId, gatewayId) {
+    function openInline(paymentUrl, orderReceivedUrl, orderId, orderKey, gatewayId) {
         removePaymentFrames();
 
         if (
@@ -138,10 +143,10 @@
             );
 
         paymentFrameOpen = true;
-        startPolling(orderId, orderReceivedUrl);
+        startPolling(orderId, orderKey, orderReceivedUrl);
     }
 
-    function openPopup(paymentUrl, orderReceivedUrl, orderId) {
+    function openPopup(paymentUrl, orderReceivedUrl, orderId, orderKey) {
         removePaymentFrames();
 
         var overlay = $(
@@ -176,16 +181,16 @@
             }
         });
 
-        startPolling(orderId, orderReceivedUrl);
+        startPolling(orderId, orderKey, orderReceivedUrl);
     }
 
-    function startPolling(orderId, orderReceivedUrl) {
+    function startPolling(orderId, orderKey, orderReceivedUrl) {
         stopPolling();
 
         pollTimer = setInterval(function () {
-            $.get(payplusSlim.ajaxUrl, {
-                action: "payplus_slim_check_order",
+            $.get(getAjaxUrl("payplus_slim_check_order"), {
                 order_id: orderId,
+                order_key: orderKey || "",
                 nonce: payplusSlim.pollNonce,
             }).done(function (res) {
                 if (res.success && res.data && res.data.completed) {

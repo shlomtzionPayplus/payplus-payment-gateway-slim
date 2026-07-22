@@ -24,12 +24,10 @@ class WC_PayPlus_Slim_Express_Checkout
         add_action('woocommerce_before_checkout_form', [$this, 'render_classic_express'], 20);
         add_action('wp_enqueue_scripts', [$this, 'enqueue_classic_assets']);
 
-        add_action('wp_ajax_payplus_slim_express_cart_total', [$this, 'ajax_cart_total']);
-        add_action('wp_ajax_nopriv_payplus_slim_express_cart_total', [$this, 'ajax_cart_total']);
-        add_action('wp_ajax_payplus_slim_express_vat', [$this, 'ajax_check_vat']);
-        add_action('wp_ajax_nopriv_payplus_slim_express_vat', [$this, 'ajax_check_vat']);
-        add_action('wp_ajax_payplus_slim_express_charge', [$this, 'ajax_charge']);
-        add_action('wp_ajax_nopriv_payplus_slim_express_charge', [$this, 'ajax_charge']);
+        add_action('wc_ajax_payplus_slim_express_cart_total', [$this, 'ajax_cart_total']);
+        add_action('wc_ajax_payplus_slim_express_vat', [$this, 'ajax_check_vat']);
+        add_action('wc_ajax_payplus_slim_express_charge', [$this, 'ajax_charge']);
+        // Admin settings only — keep on admin-ajax.
         add_action('wp_ajax_payplus_slim_express_initialized', [$this, 'ajax_initialized']);
     }
 
@@ -40,7 +38,13 @@ class WC_PayPlus_Slim_Express_Checkout
             return false;
         }
 
-        return ($settings['express_enable_google_pay'] ?? 'no') === 'yes';
+        if (($settings['express_enable_google_pay'] ?? 'no') !== 'yes') {
+            return false;
+        }
+
+        $gateway = self::get_gateway();
+
+        return $gateway instanceof WC_PayPlus_Slim_Gateway && $gateway->is_available();
     }
 
     public static function get_occ_iframe_url(): string
@@ -59,7 +63,7 @@ class WC_PayPlus_Slim_Express_Checkout
     public static function get_script_data(): array
     {
         return [
-            'ajaxUrl'     => admin_url('admin-ajax.php'),
+            'ajaxUrl'     => WC_PayPlus_Slim_Gateway::get_wc_ajax_url(),
             'nonce'       => wp_create_nonce(self::NONCE_ACTION),
             'iframeUrl'   => self::get_occ_iframe_url(),
             'currency'    => get_woocommerce_currency(),

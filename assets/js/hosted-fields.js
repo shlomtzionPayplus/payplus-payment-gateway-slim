@@ -519,6 +519,10 @@
         $val.text(symbol + parseFloat(amount).toFixed(2));
     }
 
+    function getAjaxUrl(endpoint) {
+        return (config.ajaxUrl || '').toString().replace('%%endpoint%%', endpoint);
+    }
+
     function updateHostedAmount() {
         if (amountUpdateRunning) {
             amountUpdatePending = true;
@@ -528,10 +532,9 @@
         amountUpdateRunning = true;
         return $.ajax({
             type: 'POST',
-            url: config.ajaxUrl,
+            url: getAjaxUrl('payplus_slim_update_hosted'),
             dataType: 'json',
             data: {
-                action: 'payplus_slim_update_hosted',
                 nonce: config.confirmNonce
             }
         }).done(function (res) {
@@ -554,10 +557,9 @@
     function regenerateHostedPage() {
         return $.ajax({
             type: 'POST',
-            url: config.ajaxUrl,
+            url: getAjaxUrl('payplus_slim_regenerate_hosted'),
             dataType: 'json',
             data: {
-                action: 'payplus_slim_regenerate_hosted',
                 nonce: config.confirmNonce
             }
         });
@@ -617,12 +619,12 @@
 
                 $.ajax({
                     type: 'POST',
-                    url: config.ajaxUrl,
+                    url: getAjaxUrl('payplus_slim_confirm_hosted'),
                     dataType: 'json',
                     data: {
-                        action: 'payplus_slim_confirm_hosted',
                         nonce: config.confirmNonce,
                         order_id: orderId,
+                        order_key: pendingOrderKey || '',
                         page_request_uid: detail.data.page_request_uid || hostedData.page_request_uid || '',
                         transaction_uid: detail.data.transaction_uid || ''
                     },
@@ -854,6 +856,7 @@
 
     // Store order ID from WC response (set by process_payment)
     var pendingOrderId = null;
+    var pendingOrderKey = '';
 
     // WooCommerce's gateway-specific pre-submit hook runs after checkout
     // validation and immediately before its order AJAX request.
@@ -905,6 +908,7 @@
 
         // Store the order ID from WC's response (reliable, unlike SDK's more_info)
         pendingOrderId = result.payplus_slim_order_id || null;
+        pendingOrderKey = result.payplus_slim_order_key || '';
 
         var submit = function () {
             log('checkout_place_order_success: submitting payment for order #' + pendingOrderId);
