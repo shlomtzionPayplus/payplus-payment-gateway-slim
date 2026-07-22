@@ -1565,24 +1565,36 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
-     * Customer return URL — validates payment and redirects to thank-you page.
+     * Customer return URL — UX redirect only after nonce validation.
+     * Order completion is driven by the authenticated PayPlus callback / IPN.
      */
     public function handle_return(): void
     {
         $nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
 
         if (!wp_verify_nonce($nonce, 'payplus_slim_return')) {
+            // Untrusted return URL: never mutate the order. Callback/IPN completes payment.
             $order_id = $this->get_order_id_from_request();
             if ($order_id) {
                 $this->set_log_order_context($order_id);
+                $this->log_payment(
+                    'Return ignored: invalid or missing nonce (no IPN / no order mutation)',
+                    'warning',
+                    $order_id
+                );
                 $order = wc_get_order($order_id);
-                if ($order && !$this->order_is_finalized($order)) {
-                    $this->log_payment_page_response($order_id, 'return_fallback', 'pending', $this->get_payment_response_snapshot());
-                    $this->run_ipn_verification($order, 'return');
+                if ($order instanceof WC_Order) {
+                    if ($this->order_is_finalized($order)) {
+                        wp_safe_redirect($order->get_checkout_order_received_url());
+                        exit;
+                    }
+                    wc_add_notice(
+                        __('Your payment is still being confirmed. If the order does not update shortly, contact the store.', 'payplus-payment-gateway-slim'),
+                        'notice'
+                    );
+                    wp_safe_redirect(wc_get_checkout_url());
+                    exit;
                 }
-                $this->finalize_session();
-                wp_safe_redirect($order->get_checkout_order_received_url());
-                exit;
             }
             wp_die(esc_html__('Invalid or expired request.', 'payplus-payment-gateway-slim'), 403);
         }
@@ -1628,7 +1640,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      *
      * PayPlus posts a JSON body (not query params). Shape matches the classic
      * plugin: transaction.more_info, transaction.uid, transaction.status_code,
-     * transaction.payment_page_request_uid, plus optional HTTP_HASH HMAC.
+     * transaction.payment_page_request_uid, plus required HTTP_HASH HMAC.
      */
     public function handle_callback(): void
     {
@@ -1645,8 +1657,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             )
         );
 
-        if ($parsed['hash_present'] && !$parsed['hash_valid']) {
-            $this->log_callback('Callback rejected: invalid HTTP_HASH signature', 'error');
+        if ($this->secret_key === '') {
+            $this->log_callback('Callback rejected: secret key not configured', 'error');
+            status_header(403);
+            exit('Invalid signature');
+        }
+
+        if (!$parsed['hash_present'] || !$parsed['hash_valid']) {
+            $this->log_callback(
+                !$parsed['hash_present']
+                    ? 'Callback rejected: missing HTTP_HASH signature'
+                    : 'Callback rejected: invalid HTTP_HASH signature',
+                'error'
+            );
             status_header(403);
             exit('Invalid signature');
         }
@@ -3337,6 +3360,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     /**
      * Parse PayPlus server callback: JSON body (classic plugin format) with
      * optional query-string fallback for older/redirect-style payloads.
+     * Callers must require a present + valid HTTP_HASH when a secret key is configured.
      *
      * @return array{raw:string,flat:array<string,string>,hash_present:bool,hash_valid:bool}
      */
