@@ -292,7 +292,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $is_sandbox = isset($_POST['environment']) && sanitize_text_field(wp_unslash((string) $_POST['environment'])) === 'sandbox';
         $api_key    = isset($_POST['api_key']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['api_key']))) : '';
-        $secret_key = isset($_POST['secret_key']) ? trim((string) wp_unslash($_POST['secret_key'])) : '';
+        $secret_key = isset($_POST['secret_key']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['secret_key']))) : '';
         $page_uid   = isset($_POST['payment_page_uid']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['payment_page_uid']))) : '';
 
         if ($api_key === '' || $secret_key === '' || $page_uid === '') {
@@ -2163,7 +2163,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $order_key = '';
         if (isset($_REQUEST['order_key'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-            $order_key = wc_clean(wp_unslash($_REQUEST['order_key'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $order_key = sanitize_text_field(wp_unslash($_REQUEST['order_key'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         }
 
         if ($order_key !== '' && hash_equals($order->get_order_key(), $order_key)) {
