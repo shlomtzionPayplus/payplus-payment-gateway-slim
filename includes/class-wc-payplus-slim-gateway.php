@@ -135,7 +135,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $logo_url                    = PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg';
         $this->settings_section_open = false;
         ?>
-        <div class="payplus-slim-settings">
+        <div class="payplus-slim-settings-layout">
+            <aside class="payplus-slim-settings-toolbar" aria-label="<?php echo esc_attr__('PayPlus Slim settings controls', 'payplus-payment-gateway-slim'); ?>"></aside>
+            <div class="payplus-slim-settings">
             <header class="payplus-slim-settings-hero">
                 <h2 class="payplus-slim-settings-title">
                     <img
@@ -183,7 +185,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 }
                 ?>
             </div>
-        </div>
+            </div><!-- .payplus-slim-settings -->
+        </div><!-- .payplus-slim-settings-layout -->
         <?php
     }
 
@@ -232,7 +235,13 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             ]
         );
 
-        $section_class = trim('payplus-slim-settings-section ' . (string) $data['class']);
+        $core_sections = ['general_section', 'display_section', 'api_section'];
+        $scope_class   = in_array($key, $core_sections, true)
+            ? 'payplus-slim-settings-section--core'
+            : 'payplus-slim-settings-section--advanced';
+        $section_class = trim(
+            'payplus-slim-settings-section ' . $scope_class . ' ' . (string) $data['class']
+        );
 
         ob_start();
         ?>
@@ -241,7 +250,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 </div><!-- .payplus-slim-settings-section__controls -->
                 </div><!-- .payplus-slim-settings-section -->
             <?php endif; ?>
-            <div class="<?php echo esc_attr($section_class); ?>">
+            <div class="<?php echo esc_attr($section_class); ?>" data-payplus-section="<?php echo esc_attr($key); ?>">
                 <div class="payplus-slim-settings-section__details">
                     <h3 class="wc-settings-sub-title" id="<?php echo esc_attr($field_key); ?>">
                         <?php echo wp_kses_post($data['title']); ?>

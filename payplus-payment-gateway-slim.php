@@ -106,6 +106,9 @@ add_action('plugins_loaded', function () {
                         'credentialsNeedKeys' => __('Enter API Key, Secret Key, and Payment Page UID first.', 'payplus-payment-gateway-slim'),
                         'credentialsFailed' => __('Credentials test failed.', 'payplus-payment-gateway-slim'),
                         'saveChanges' => __('Save changes', 'payplus-payment-gateway-slim'),
+                        'coreSettings' => __('Core settings', 'payplus-payment-gateway-slim'),
+                        'coreSettingsHintOn' => __('On: General, Display Mode, and API Credentials only.', 'payplus-payment-gateway-slim'),
+                        'coreSettingsHintOff' => __('Off: General, Display Mode, API Credentials, PayPlus Embedded, Express Checkout, Google Pay & Apple Pay, Orders & Transactions, and Logging.', 'payplus-payment-gateway-slim'),
                     ],
                 ]
             );

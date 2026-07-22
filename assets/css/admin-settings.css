@@ -1,23 +1,42 @@
 /* PayPlus Slim settings — WC-inspired centered cards. */
 
+body.woocommerce_page_wc-settings:has(.payplus-slim-settings-layout) #wpbody-content,
 body.woocommerce_page_wc-settings:has(.payplus-slim-settings) #wpbody-content,
 body.woocommerce_page_wc-settings:has(.payplus-slim-settings-redirect) #wpbody-content {
     background: #f0f0f1;
 }
 
+body.woocommerce_page_wc-settings:has(.payplus-slim-settings-layout) #mainform > h2:first-child,
 body.woocommerce_page_wc-settings:has(.payplus-slim-settings) #mainform > h2:first-child,
 body.woocommerce_page_wc-settings:has(.payplus-slim-settings-redirect) #mainform > h2:first-child {
     /* WC may inject a back header; keep spacing tidy above our shell. */
     margin-bottom: 0.5rem;
 }
 
+.payplus-slim-settings-layout {
+    align-items: flex-start;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    gap: 1rem;
+    justify-content: center;
+    margin: 0 auto 2rem;
+    padding: 0 12px;
+    width: 100%;
+}
+
 .payplus-slim-settings,
 .payplus-slim-settings-redirect {
     box-sizing: border-box;
+    flex: 0 1 920px;
     margin: 0 auto 2rem;
     max-width: 920px;
-    padding: 0 12px;
+    padding: 0;
     width: 100%;
+}
+
+.payplus-slim-settings-layout .payplus-slim-settings {
+    margin: 0;
 }
 
 .payplus-slim-settings *,
@@ -285,6 +304,98 @@ body.woocommerce_page_wc-settings:has(.payplus-slim-settings-redirect) #mainform
     font-weight: 600;
 }
 
+/* Side toolbar — left of settings in LTR, right in RTL (flex respects dir). */
+.payplus-slim-settings-toolbar {
+    display: flex;
+    flex: 0 0 148px;
+    justify-content: flex-start;
+    margin-top: 1.25rem;
+    width: 148px;
+}
+
+.payplus-slim-show-all {
+    align-items: center;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 12px;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    max-width: 148px;
+    padding: 0.85rem 0.9rem;
+    width: 100%;
+}
+
+.payplus-slim-show-all__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    text-align: center;
+}
+
+.payplus-slim-show-all__label {
+    color: #1e1e1e;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.payplus-slim-show-all__hint {
+    color: #757575;
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.payplus-slim-switch {
+    appearance: none;
+    background: #e5e5ea;
+    border: none;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    display: inline-flex;
+    flex-shrink: 0;
+    height: 31px;
+    margin: 0 auto;
+    padding: 2px;
+    position: relative;
+    transition: background-color 0.2s ease;
+    width: 51px;
+}
+
+.payplus-slim-switch:focus {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
+
+.payplus-slim-switch:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.payplus-slim-switch__knob {
+    background: #fff;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 1px 1px rgba(0, 0, 0, 0.12);
+    display: block;
+    height: 27px;
+    transform: translateX(0);
+    transition: transform 0.2s ease;
+    width: 27px;
+}
+
+.payplus-slim-show-all.is-on .payplus-slim-switch {
+    background: #34c759;
+}
+
+.payplus-slim-show-all.is-on .payplus-slim-switch__knob {
+    transform: translateX(20px);
+}
+
+html[dir="rtl"] .payplus-slim-show-all.is-on .payplus-slim-switch__knob {
+    transform: translateX(-20px);
+}
+
 /* Floating Save — inline-end side (right in LTR, left in RTL). */
 .payplus-slim-sticky-save {
     bottom: 24px;
@@ -310,7 +421,51 @@ body.woocommerce_page_wc-settings:has(.payplus-slim-settings-redirect) #mainform
     padding: 0 18px !important;
 }
 
+/* Stack toggle above settings when there isn’t room beside the column. */
+@media (max-width: 1200px) {
+    .payplus-slim-settings-layout {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .payplus-slim-settings-toolbar {
+        flex: 0 0 auto;
+        margin-top: 1.25rem;
+        width: 100%;
+    }
+
+    .payplus-slim-show-all {
+        flex-direction: row;
+        gap: 0.85rem;
+        max-width: none;
+        padding: 0.65rem 0.9rem;
+        width: 100%;
+    }
+
+    .payplus-slim-show-all__text {
+        text-align: start;
+    }
+
+    .payplus-slim-switch {
+        margin: 0;
+        margin-inline-start: auto;
+    }
+}
+
 @media (max-width: 782px) {
+    .payplus-slim-settings-toolbar {
+        margin-top: 0.85rem;
+    }
+
+    .payplus-slim-show-all {
+        gap: 0.65rem;
+        padding: 0.55rem 0.75rem;
+    }
+
+    .payplus-slim-show-all__hint {
+        display: none;
+    }
+
     .payplus-slim-sticky-save {
         bottom: 16px;
         inset-inline-end: 16px;

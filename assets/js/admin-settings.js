@@ -68,12 +68,29 @@
         syncSectionCards(isEmbedded);
     }
 
+    var SHOW_ALL_STORAGE_KEY = "payplus_slim_show_all_settings";
+
+    function isShowAllSettings() {
+        return $("body").hasClass("payplus-slim-show-all-settings");
+    }
+
     /**
      * Hide empty / mode-specific white section cards.
+     * When "Core settings" is on, only core sections stay visible.
      */
     function syncSectionCards(isEmbedded) {
+        var showAll = isShowAllSettings();
+
         $(".payplus-slim-settings-section").each(function () {
             var $section = $(this);
+
+            if (
+                $section.hasClass("payplus-slim-settings-section--advanced") &&
+                !showAll
+            ) {
+                $section.hide();
+                return;
+            }
 
             if ($section.hasClass("payplus-slim-settings-section--embedded")) {
                 $section.toggle(!!isEmbedded);
@@ -91,6 +108,78 @@
             });
             $section.toggle(anyVisible);
         });
+    }
+
+    /**
+     * Side Apple-style switch: default ON = core sections only.
+     */
+    function initShowAllSettingsToggle() {
+        if (!$(".payplus-slim-settings").length) {
+            return;
+        }
+
+        var i18n = (window.payplusSlimAdmin && window.payplusSlimAdmin.i18n) || {};
+        var labelText = i18n.coreSettings || "Core settings";
+        var hintOn =
+            i18n.coreSettingsHintOn ||
+            "On: General, Display Mode, and API Credentials only.";
+        var hintOff =
+            i18n.coreSettingsHintOff ||
+            "Off: General, Display Mode, API Credentials, PayPlus Embedded, Express Checkout, Google Pay & Apple Pay, Orders & Transactions, and Logging.";
+
+        var stored = null;
+        try {
+            stored = window.localStorage.getItem(SHOW_ALL_STORAGE_KEY);
+        } catch (e) {
+            stored = null;
+        }
+        // Storage still tracks "show all"; default is core (ON).
+        var coreOn = stored !== "1";
+
+        var $panel = $(
+            '<div class="payplus-slim-show-all" role="group">' +
+                '<div class="payplus-slim-show-all__text">' +
+                '<span class="payplus-slim-show-all__label"></span>' +
+                '<span class="payplus-slim-show-all__hint"></span>' +
+                "</div>" +
+                '<button type="button" class="payplus-slim-switch" role="switch" aria-checked="true">' +
+                '<span class="payplus-slim-switch__knob" aria-hidden="true"></span>' +
+                "</button>" +
+                "</div>"
+        );
+        $panel.find(".payplus-slim-show-all__label").text(labelText);
+
+        var $toolbar = $(".payplus-slim-settings-toolbar").first();
+        if ($toolbar.length) {
+            $toolbar.append($panel);
+        } else {
+            $(".payplus-slim-settings").first().prepend($panel);
+        }
+
+        var $switch = $panel.find(".payplus-slim-switch");
+        var $hint = $panel.find(".payplus-slim-show-all__hint");
+
+        function apply(core) {
+            coreOn = !!core;
+            var showAll = !coreOn;
+            $("body").toggleClass("payplus-slim-show-all-settings", showAll);
+            $switch.attr("aria-checked", coreOn ? "true" : "false");
+            $panel.toggleClass("is-on", coreOn);
+            $hint.text(coreOn ? hintOn : hintOff);
+            try {
+                window.localStorage.setItem(
+                    SHOW_ALL_STORAGE_KEY,
+                    showAll ? "1" : "0"
+                );
+            } catch (e) {}
+            syncVisibility();
+        }
+
+        $switch.on("click", function () {
+            apply(!coreOn);
+        });
+
+        apply(coreOn);
     }
 
     function ensureNoPassVatWarning() {
@@ -475,6 +564,7 @@
         syncVisibility();
         bindExpressGooglePayInit();
         bindCredentialsTest();
+        initShowAllSettingsToggle();
         initStickySave();
         $(document.body).on(
             "change",
