@@ -1,12 +1,15 @@
 # PayPlus Payment Gateway - Slim
 
-Contributors: payplus
-Tags: woocommerce, payments, payplus, credit card
-Requires at least: 6.2
-Tested up to: 7.0
-Requires PHP: 7.4
-Stable tag: 1.0.0
-License: GPLv2 or later
-License URI: https://www.gnu.org/licenses/gpl-2.0.html
+WordPress.org listing file: [`readme.txt`](readme.txt)
 
-Slim PayPlus payment gateway for WooCommerce, with Payment Pages and PayPlus Embedded checkout modes.
+License: GPLv2 or later — see [`LICENSE.txt`](LICENSE.txt)
+
+## Development
+
+Unminified frontend scripts live beside their `.min.js` builds:
+
+```bash
+npx terser assets/js/admin-settings.js -c -m -o assets/js/admin-settings.min.js
+```
+
+`assets/js/payplus-hosted-fields.min.js` is the official PayPlus Hosted Fields SDK (compiled). Slim’s own glue is `assets/js/hosted-fields.js`.

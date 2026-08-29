@@ -49,7 +49,7 @@ class WC_PayPlus_Slim_Admin_Order
             'payplus-slim-admin-order',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/admin-order.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/admin-order.css')
+            PAYPLUS_SLIM_VERSION
         );
     }
 

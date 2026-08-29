@@ -102,10 +102,12 @@ $payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
                     </span>
                 </div>
                 <?php endif; ?>
+                <?php if (!empty($show_powered_by)) : ?>
                 <div id="ppLogo">
                     <?php esc_html_e('Powered by', 'payplus-payment-gateway-slim'); ?>
-                    <img class="hf-image" src="<?php echo esc_url(PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png'); ?>" alt="PayPlus" />
+                    <img class="hf-image" src="<?php echo esc_url(PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png'); ?>" alt="<?php echo esc_attr__('PayPlus', 'payplus-payment-gateway-slim'); ?>" />
                 </div>
+                <?php endif; ?>
             </div>
             <div class="hf-col-4" style="display: none">
                 <div class="hf-row">

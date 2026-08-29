@@ -26,6 +26,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $apple_pay_in_list_enabled;
     private bool $apple_pay_floating_button_enabled;
     private bool $show_hosted_amount;
+    private bool $show_powered_by;
     private bool $embedded_google_pay_enabled;
     private bool $embedded_apple_pay_enabled;
     private ?int $log_order_context = null;
@@ -67,6 +68,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->apple_pay_in_list_enabled = $this->get_option('show_apple_pay_in_payment_list', 'no') === 'yes';
         $this->apple_pay_floating_button_enabled = $this->get_option('enable_apple_pay_floating_button', 'yes') === 'yes';
         $this->show_hosted_amount = $this->get_option('show_hosted_amount', 'yes') === 'yes';
+        $this->show_powered_by = $this->get_option('show_powered_by', 'no') === 'yes';
         $this->embedded_google_pay_enabled = $this->get_option('embedded_enable_google_pay', 'no') === 'yes';
         $this->embedded_apple_pay_enabled = $this->get_option('embedded_enable_apple_pay', 'no') === 'yes';
 
@@ -726,9 +728,18 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'title'       => __('Show Amount in Embedded Form', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
                 'label'       => __('Display the current order total inside the PayPlus Embedded form', 'payplus-payment-gateway-slim'),
-                'description' => __('Shows a live amount indicator above the "Powered by PayPlus" footer. The amount updates automatically when the cart changes.', 'payplus-payment-gateway-slim'),
+                'description' => __('Shows a live amount indicator on the PayPlus Embedded form. The amount updates automatically when the cart changes.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
+                'class'       => 'payplus-slim-field-embedded',
+            ],
+            'show_powered_by' => [
+                'title'       => __('Show PayPlus credit on checkout', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Display a “Powered by PayPlus” credit on the Embedded checkout form', 'payplus-payment-gateway-slim'),
+                'description' => __('Off by default. Payment pages hosted by PayPlus may still show PayPlus branding on their own site.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
                 'class'       => 'payplus-slim-field-embedded',
             ],
             'max_installments' => [
@@ -918,7 +929,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
                 'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
-                'default'     => 'yes',
+                'default'     => 'no',
             ],
 
             'logging_section' => [
@@ -949,7 +960,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'payplus-slim-checkout',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
 
         $payment_page_iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
@@ -992,7 +1003,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $wallet_busy_handle,
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/floating-wallet-busy.min.js',
                 [],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/floating-wallet-busy.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
         }
@@ -1013,7 +1024,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus-slim-google-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-floating.min.js',
                 $gpay_floating_deps,
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-floating.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
 
@@ -1045,7 +1056,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus-slim-apple-pay-floating',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-floating.min.js',
                 $apple_floating_deps,
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-floating.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
 
@@ -1069,13 +1080,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 || $apple_payment_page_enabled
             )
         ) {
-            WC_PayPlus_Slim_Apple_Pay::deploy_domain_association();
-
             wp_enqueue_script(
                 'payplus-slim-apple-pay-payment-page',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.min.js',
                 ['jquery'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
             wp_localize_script(
@@ -1091,7 +1100,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'payplus-slim-apple-pay-debug',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-debug.min.js',
                 ['payplus-slim-apple-pay-payment-page'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-debug.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
         }
@@ -1136,7 +1145,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'payplus-slim-checkout',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/checkout.min.js',
             ['jquery', 'wp-i18n'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/checkout.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -1193,7 +1202,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'payplus-slim-hosted',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/hosted-fields.min.js',
             $hosted_deps,
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/hosted-fields.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -1211,6 +1220,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'enableGooglePay'  => $this->embedded_google_pay_enabled,
             'enableApplePay'   => $this->embedded_apple_pay_enabled,
             'showHostedAmount' => $this->show_hosted_amount,
+            'showPoweredBy'    => $this->show_powered_by,
         ]);
     }
 
@@ -1267,6 +1277,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $max_installments            = $this->max_installments;
         $show_amount                 = $this->show_hosted_amount;
+        $show_powered_by             = $this->show_powered_by;
         $embedded_google_pay_enabled = $this->embedded_google_pay_enabled;
         $embedded_apple_pay_enabled  = $this->embedded_apple_pay_enabled;
         $cart_total                  = WC()->cart ? WC()->cart->get_total('') : '';

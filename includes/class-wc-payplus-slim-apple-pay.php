@@ -10,21 +10,48 @@ class WC_PayPlus_Slim_Apple_Pay
 
     public static function init(): void
     {
-        add_action('init', [__CLASS__, 'maybe_deploy_domain_association'], 20);
+        add_action('parse_request', [__CLASS__, 'maybe_serve_domain_association'], 0);
         add_action('admin_notices', [__CLASS__, 'admin_notices']);
     }
 
     /**
-     * Deploy Apple’s merchant domain association file to the site root.
-     * Required for real-device Safari Apple Pay when ApplePaySession runs on the storefront.
+     * Serve Apple’s merchant domain association file from the plugin
+     * at /.well-known/… without writing outside the plugin directory.
+     *
+     * @param WP $wp WordPress request object.
      */
-    public static function maybe_deploy_domain_association(): void
+    public static function maybe_serve_domain_association($wp): void
     {
-        if (!self::should_support_apple_pay()) {
+        if (!self::request_is_association_file()) {
             return;
         }
 
-        self::deploy_domain_association();
+        $source = self::association_file_path();
+        if ($source === '' || !is_readable($source)) {
+            return;
+        }
+
+        status_header(200);
+        header('Content-Type: text/plain; charset=us-ascii');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: public, max-age=3600');
+
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- serving a bundled static association file.
+        readfile($source);
+        exit;
+    }
+
+    private static function request_is_association_file(): bool
+    {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '';
+        $request_path = (string) wp_parse_url($request_uri, PHP_URL_PATH);
+        $expected     = (string) wp_parse_url(
+            home_url('/.well-known/' . self::ASSOCIATION_FILE),
+            PHP_URL_PATH
+        );
+
+        return untrailingslashit($request_path) === untrailingslashit($expected);
     }
 
     public static function should_support_apple_pay(): bool
@@ -49,50 +76,21 @@ class WC_PayPlus_Slim_Apple_Pay
         return $auto_load && in_array($display_mode, $iframe_modes, true);
     }
 
-    public static function deploy_domain_association(): bool
+    public static function association_file_path(): string
     {
-        $source = PAYPLUS_SLIM_PLUGIN_DIR . self::ASSOCIATION_FILE;
-        $dest_dir = trailingslashit(ABSPATH) . '.well-known';
-        $dest     = $dest_dir . '/' . self::ASSOCIATION_FILE;
-
-        if (file_exists($dest)) {
-            return true;
-        }
-
-        if (!file_exists($source)) {
-            return false;
-        }
-
-        if (!function_exists('WP_Filesystem')) {
-            require_once ABSPATH . 'wp-admin/includes/file.php';
-        }
-
-        if (!WP_Filesystem()) {
-            // Fallback without WP_Filesystem (common on local/dev).
-            if (!is_dir($dest_dir) && !wp_mkdir_p($dest_dir)) {
-                return false;
-            }
-            return (bool) copy($source, $dest);
-        }
-
-        global $wp_filesystem;
-
-        if (!$wp_filesystem->is_dir($dest_dir) && !$wp_filesystem->mkdir($dest_dir)) {
-            return false;
-        }
-
-        return (bool) $wp_filesystem->copy($source, $dest, true);
+        $path = PAYPLUS_SLIM_PLUGIN_DIR . self::ASSOCIATION_FILE;
+        return is_readable($path) ? $path : '';
     }
 
-    public static function association_file_is_deployed(): bool
+    public static function association_file_is_available(): bool
     {
-        return file_exists(trailingslashit(ABSPATH) . '.well-known/' . self::ASSOCIATION_FILE);
+        return self::association_file_path() !== '';
     }
 
     public static function get_bridge_script_url(): string
     {
         return PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/applePayScriptV2.min.js?ver='
-            . rawurlencode((string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/applePayScriptV2.min.js'));
+            . rawurlencode(PAYPLUS_SLIM_VERSION);
     }
 
     public static function admin_notices(): void
@@ -121,9 +119,9 @@ class WC_PayPlus_Slim_Apple_Pay
                 . '</p></div>';
         }
 
-        if (!self::association_file_is_deployed() && !self::deploy_domain_association()) {
+        if (!self::association_file_is_available()) {
             echo '<div class="notice notice-error"><p>'
-                . esc_html__('Could not deploy the Apple Pay domain association file to /.well-known/. Real-device Apple Pay needs that file on this store’s HTTPS domain (and the domain registered with PayPlus).', 'payplus-payment-gateway-slim')
+                . esc_html__('The Apple Pay domain association file is missing from the plugin. Real-device Apple Pay needs that file served at /.well-known/ on this store’s HTTPS domain (and the domain registered with PayPlus).', 'payplus-payment-gateway-slim')
                 . '</p></div>';
         }
     }

@@ -99,14 +99,14 @@ class WC_PayPlus_Slim_Express_Checkout
             'payplus-slim-express',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/express-checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/express-checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
 
         wp_register_script(
             'payplus-slim-express-protocol',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.min.js',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
 
@@ -116,7 +116,7 @@ class WC_PayPlus_Slim_Express_Checkout
             'payplus-slim-express',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-checkout.min.js',
             ['payplus-slim-express-protocol', $gpay_avail],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-checkout.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
 

@@ -233,10 +233,15 @@
             );
         }
 
+        if (config.showPoweredBy) {
+            html += (
+                '<div id="ppLogo">' +
+                    '<div class="pp-hf-skel-bar pp-hf-skel-logo"></div>' +
+                '</div>'
+            );
+        }
+
         html += (
-                            '<div id="ppLogo">' +
-                                '<div class="pp-hf-skel-bar pp-hf-skel-logo"></div>' +
-                            '</div>' +
                         '</div>' +
                     '</div>' +
                 '</div>' +

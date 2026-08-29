@@ -3,7 +3,7 @@
  * Plugin Name: PayPlus Payment Gateway - Slim
  * Description: Slim PayPlus payment gateway - redirect to PayPlus payment page.
  * Plugin URI: https://www.payplus.co.il/wordpress
- * Version: 1.0.0
+ * Version: 1.2.0
  * Requires Plugins: woocommerce
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -12,27 +12,20 @@
  * Author: PayPlus LTD
  * Author URI: https://www.payplus.co.il/
  * License: GPLv2 or later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: payplus-payment-gateway-slim
  * Domain Path: /languages
  */
 
 defined('ABSPATH') || exit;
 
-define('PAYPLUS_SLIM_VERSION', '1.0.0');
+define('PAYPLUS_SLIM_VERSION', '1.2.0');
 define('PAYPLUS_SLIM_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PAYPLUS_SLIM_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PAYPLUS_SLIM_PLUGIN_BASENAME', plugin_basename(__FILE__));
 
 define('PAYPLUS_SLIM_API_URL_PRODUCTION', 'https://restapi.payplus.co.il/api/v1.0/');
 define('PAYPLUS_SLIM_API_URL_DEV', 'https://restapidev.payplus.co.il/api/v1.0/');
-
-add_action('init', function () {
-    load_plugin_textdomain(
-        'payplus-payment-gateway-slim',
-        false,
-        dirname(PAYPLUS_SLIM_PLUGIN_BASENAME) . '/languages'
-    );
-});
 
 add_action('before_woocommerce_init', function () {
     if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
@@ -82,7 +75,7 @@ add_action('plugins_loaded', function () {
             'payplus-slim-admin-settings',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/admin-settings.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/admin-settings.css')
+            PAYPLUS_SLIM_VERSION
         );
 
         if ($section === 'payplus-slim') {
@@ -90,7 +83,7 @@ add_action('plugins_loaded', function () {
                 'payplus-slim-admin-settings',
                 PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/admin-settings.min.js',
                 ['jquery'],
-                (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/admin-settings.min.js'),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
             wp_localize_script(

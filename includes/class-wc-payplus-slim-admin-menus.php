@@ -17,7 +17,7 @@ class WC_PayPlus_Slim_Admin_Menus
     public static function is_enabled(): bool
     {
         $settings = get_option(self::SETTINGS_OPTION, []);
-        return is_array($settings) && ($settings['enable_dedicated_admin_menus'] ?? 'yes') === 'yes';
+        return is_array($settings) && ($settings['enable_dedicated_admin_menus'] ?? 'no') === 'yes';
     }
 
     public static function get_settings_url(): string

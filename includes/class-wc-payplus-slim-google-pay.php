@@ -23,7 +23,7 @@ class WC_PayPlus_Slim_Google_Pay
                 $handle,
                 $src,
                 [],
-                (string) filemtime($path),
+                PAYPLUS_SLIM_VERSION,
                 true
             );
         }

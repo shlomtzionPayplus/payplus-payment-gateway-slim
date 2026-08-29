@@ -74,7 +74,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             $handle,
             $asset_url,
             $deps,
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/blocks.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -87,7 +87,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'payplus-slim-blocks-style',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
         wp_enqueue_style('payplus-slim-blocks-style');
 
@@ -109,6 +109,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             'isConfigured' => $this->is_active(),
             'applePayScriptUrl' => WC_PayPlus_Slim_Apple_Pay::get_bridge_script_url(),
             'creditCardLabel' => __('Credit card', 'payplus-payment-gateway-slim'),
+            'showPoweredBy'   => ($this->settings['show_powered_by'] ?? 'no') === 'yes',
             'poweredByLabel'  => __('Powered by', 'payplus-payment-gateway-slim'),
             'payplusLogoUrl'  => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/payplus-logo-new.png',
             'icon'            => PAYPLUS_SLIM_PLUGIN_URL . 'assets/images/PayPlusLogo.svg',
@@ -281,7 +282,7 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             $handle,
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/google-pay-blocks.min.js',
             ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store', $avail],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/google-pay-blocks.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -294,7 +295,7 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'payplus-slim-google-pay-style',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
         wp_enqueue_style('payplus-slim-google-pay-style');
 
@@ -355,7 +356,7 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             $handle,
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/apple-pay-blocks.min.js',
             ['wc-blocks-registry', 'wc-settings', 'wp-element', 'wp-i18n', 'wp-data', 'wc-blocks-data-store'],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/apple-pay-blocks.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -368,7 +369,7 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
             'payplus-slim-apple-pay-style',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
         wp_enqueue_style('payplus-slim-apple-pay-style');
 
@@ -430,7 +431,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
             'payplus-slim-express-protocol',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/express-protocol.min.js',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-protocol.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
 
@@ -447,7 +448,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
                 'wp-i18n',
                 $avail,
             ],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/js/express-google-pay-blocks.min.js'),
+            PAYPLUS_SLIM_VERSION,
             true
         );
         wp_set_script_translations(
@@ -460,7 +461,7 @@ class WC_PayPlus_Slim_Express_Google_Pay_Blocks extends AbstractPaymentMethodTyp
             'payplus-slim-express',
             PAYPLUS_SLIM_PLUGIN_URL . 'assets/css/express-checkout.css',
             [],
-            (string) filemtime(PAYPLUS_SLIM_PLUGIN_DIR . 'assets/css/express-checkout.css')
+            PAYPLUS_SLIM_VERSION
         );
         wp_enqueue_style('payplus-slim-express');
 

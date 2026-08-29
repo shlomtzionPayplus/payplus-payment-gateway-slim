@@ -95,6 +95,7 @@
     };
     const enableApplePay = !!gatewayData.enableApplePay && canMakeApplePayPayments();
     const showHostedAmount = !!gatewayData.showHostedAmount;
+    const showPoweredBy = !!gatewayData.showPoweredBy;
     const currencySymbol = decodeEntities(gatewayData.currencySymbol || "");
     const initialHostedAmount = gatewayData.hostedAmount;
 
@@ -764,17 +765,18 @@
                                                 : "0.00")
                                     )
                                 ),
-                            // Footer (same structure as classic template)
-                            createElement(
-                                "div",
-                                { id: "ppLogo" },
-                                poweredByLabel,
-                                createElement("img", {
-                                    className: "hf-image",
-                                    src: payplusLogoUrl,
-                                    alt: "PayPlus",
-                                })
-                            )
+                            showPoweredBy
+                                ? createElement(
+                                      "div",
+                                      { id: "ppLogo" },
+                                      poweredByLabel,
+                                      createElement("img", {
+                                          className: "hf-image",
+                                          src: payplusLogoUrl,
+                                          alt: "PayPlus",
+                                      })
+                                  )
+                                : null
                         ),
                         // Hidden fields (customer data collected by SDK)
                         createElement(
