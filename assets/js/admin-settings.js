@@ -373,6 +373,9 @@
                 api_key: fields.apiKey,
                 secret_key: fields.secretKey,
                 payment_page_uid: fields.pageUid,
+                hide_other_charge_methods:
+                    $("#woocommerce_payplus-slim_hide_other_charge_methods").val() ||
+                    "yes",
             },
             success: function (response) {
                 $btn.prop("disabled", false);

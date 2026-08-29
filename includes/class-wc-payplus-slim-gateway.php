@@ -398,6 +398,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $api_key    = isset($_POST['api_key']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['api_key']))) : '';
         $secret_key = isset($_POST['secret_key']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['secret_key']))) : '';
         $page_uid   = isset($_POST['payment_page_uid']) ? trim(sanitize_text_field(wp_unslash((string) $_POST['payment_page_uid']))) : '';
+        $hide_other = isset($_POST['hide_other_charge_methods'])
+            ? sanitize_text_field(wp_unslash((string) $_POST['hide_other_charge_methods']))
+            : $this->get_option('hide_other_charge_methods', 'yes');
+        $hide_other_methods = in_array($hide_other, ['yes', '1'], true);
 
         if ($api_key === '' || $secret_key === '' || $page_uid === '') {
             wp_send_json_error([
@@ -434,7 +438,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'sendEmailApproval'         => false,
             'sendEmailFailure'          => false,
             'create_token'              => false,
-            'hide_other_charge_methods' => true,
+            'hide_other_charge_methods' => $hide_other_methods,
+            'charge_default'            => 'credit-card',
         ];
 
         $api_url  = $is_sandbox ? PAYPLUS_SLIM_API_URL_DEV : PAYPLUS_SLIM_API_URL_PRODUCTION;
