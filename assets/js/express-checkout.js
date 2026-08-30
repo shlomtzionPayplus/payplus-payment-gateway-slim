@@ -39,7 +39,7 @@
             currency: config.currency,
             isLocalhost: !!config.isLocalhost,
             getIframe: function () {
-                return document.getElementById("googlePayButton");
+                return document.getElementById("payplus-slim-express-google-pay");
             },
         });
 

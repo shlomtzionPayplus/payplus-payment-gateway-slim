@@ -64,6 +64,14 @@
     var mounting = false;
     var checkoutUpdating = false;
 
+    function $hostedEl(selector) {
+        var $fromStore = $('#payplus-slim-hosted-store').find(selector);
+        if ($fromStore.length) {
+            return $fromStore;
+        }
+        return $('#payment-form').find(selector);
+    }
+
     function log() {
         // eslint-disable-next-line no-console
         if (window.console && console.log) {
@@ -291,22 +299,22 @@
     function configureWalletButtons(hf) {
         googlePayConfigured = false;
 
-        if (enableApplePay && $('#applePayButton').length) {
+        if (enableApplePay && $hostedEl('#applePayButton').length) {
             hf.SetApplePay('#applePayButton');
             log('configureWalletButtons: SetApplePay OK');
         } else {
             // Setting may be on, but browser has no Apple Pay.
-            $('#applePayButton').remove();
+            $hostedEl('#applePayButton').remove();
         }
 
         resolveGooglePayEnabled().then(function (ok) {
             enableGooglePay = !!ok;
-            if (enableGooglePay && $('#googlePayButton').length) {
+            if (enableGooglePay && $hostedEl('#googlePayButton').length) {
                 hf.SetGooglePay('#googlePayButton');
                 googlePayConfigured = true;
                 log('configureWalletButtons: SetGooglePay OK');
             } else {
-                $('#googlePayButton').remove();
+                $hostedEl('#googlePayButton').remove();
             }
         });
     }
@@ -456,8 +464,8 @@
             ' — hosted_fields_uuid=' + data.hosted_fields_uuid +
             ' pruid=' + data.page_request_uid +
             ' | global hostedData pruid=' + (hostedData && hostedData.page_request_uid) +
-            ' | #googlePayButton exists=' + ($('#googlePayButton').length > 0) +
-            ' children=' + $('#googlePayButton').children().length +
+            ' | #googlePayButton exists=' + ($hostedEl('#googlePayButton').length > 0) +
+                ' children=' + $hostedEl('#googlePayButton').children().length +
             ' | #cc exists=' + ($('#cc').length > 0) +
             ' #cvv exists=' + ($('#cvv').length > 0) +
             ' hf-type=' + (typeof hf));
@@ -475,9 +483,9 @@
             mounting = false;
             sdkReady = true;
             log('createPaymentPage: InitPaymentPage done — #googlePayButton children=' +
-                $('#googlePayButton').children().length +
-                ' has-iframe=' + ($('#googlePayButton').find('iframe').length > 0) +
-                ' iframe-src=' + ($('#googlePayButton').find('iframe').attr('src') || 'none'));
+                $hostedEl('#googlePayButton').children().length +
+                ' has-iframe=' + ($hostedEl('#googlePayButton').find('iframe').length > 0) +
+                ' iframe-src=' + ($hostedEl('#googlePayButton').find('iframe').attr('src') || 'none'));
             if (checkoutUpdating) {
                 log('createPaymentPage: SDK ready; waiting for current checkout refresh to finish');
             } else {
@@ -739,7 +747,7 @@
 
                 log('handleRegenerate: DOM ready — #cc=' + $('#cc').length +
                     ' #cvv=' + $('#cvv').length +
-                    ' #googlePayButton=' + $('#googlePayButton').length);
+                    ' #googlePayButton=' + $hostedEl('#googlePayButton').length);
 
                 try {
                     hf = new PayPlusHostedFieldsDom();
@@ -805,7 +813,7 @@
                         ' uuid=' + hostedData.hosted_fields_uuid);
                     mountInProgress = createPaymentPage(hostedData);
                     mountInProgress && mountInProgress.then && mountInProgress.then(function () {
-                        var $gpBtn = $('#googlePayButton');
+                        var $gpBtn = $hostedEl('#googlePayButton');
                         log('handleRegenerate: createPaymentPage resolved — #googlePayButton children=' + $gpBtn.children().length +
                             ' has-iframe=' + ($gpBtn.find('iframe').length > 0));
                     });

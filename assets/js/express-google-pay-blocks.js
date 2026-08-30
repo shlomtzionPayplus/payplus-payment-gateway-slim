@@ -52,7 +52,7 @@
             { className: "payplus-slim-express-blocks" },
             createElement("iframe", {
                 ref: iframeRef,
-                id: "googlePayButton",
+                id: "payplus-slim-express-google-pay",
                 className: "payplus-slim-express-blocks__iframe",
                 allow: "payment *",
                 sandbox: "allow-forms allow-scripts allow-same-origin allow-popups",

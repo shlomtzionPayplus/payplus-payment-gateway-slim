@@ -362,7 +362,9 @@
         if (enableGooglePay) {
             hf.SetGooglePay("#googlePayButton");
         } else {
-            const gpayEl = document.getElementById("googlePayButton");
+            const gpayEl = document.querySelector(
+                "#payment-form #googlePayButton, .pp_iframe_h #googlePayButton"
+            );
             if (gpayEl) {
                 gpayEl.remove();
             }

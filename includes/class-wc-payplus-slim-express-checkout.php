@@ -148,7 +148,7 @@ class WC_PayPlus_Slim_Express_Checkout
             </div>
             <div class="payplus-slim-express__buttons">
                 <iframe
-                    id="googlePayButton"
+                    id="payplus-slim-express-google-pay"
                     class="payplus-slim-express__google-iframe"
                     allow="payment *"
                     sandbox="allow-forms allow-scripts allow-same-origin allow-popups"
