@@ -87,6 +87,10 @@ class WC_PayPlus_Slim_Admin_Order
 
         echo '<div class="payplus-slim-order-box">';
 
+        if (class_exists('WC_PayPlus_Slim_Invoice')) {
+            WC_PayPlus_Slim_Invoice::render_single_order_button($order);
+        }
+
         self::render_completion_badge($trigger);
 
         if ($method !== '') {

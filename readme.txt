@@ -74,6 +74,7 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 == Changelog ==
 
 = 1.2.0 =
+* Optional Invoice+ document links on WooCommerce orders (looked up by transaction UUID, cached on the order).
 * Document compatibility as tested up to WordPress 7.1.
 * Serve the Apple Pay domain association file from the plugin at /.well-known/ without writing into the WordPress root.
 * Make the Embedded “Powered by PayPlus” checkout credit optional and off by default.

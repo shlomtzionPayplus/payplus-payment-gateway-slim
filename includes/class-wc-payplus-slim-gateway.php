@@ -872,6 +872,14 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 ],
                 'default' => '1',
             ],
+            'enable_invoice_plus' => [
+                'title'       => __('Invoice+ receipts', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show Invoice+ document links on WooCommerce orders', 'payplus-payment-gateway-slim'),
+                'description' => __('Looks up Invoice+ / Books documents only by the PayPlus transaction UUID stored on the order. Orders without a transaction UUID stay as Invoice+ doc pending.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
+            ],
             'successful_order_status' => [
                 'title'       => __('Successful Order Status', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
@@ -2188,6 +2196,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($order) {
             $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             $order->update_meta_data('_payplus_slim_page_request_uid', $hosted_data['page_request_uid']);
+            if (class_exists('WC_PayPlus_Slim_Invoice')) {
+                WC_PayPlus_Slim_Invoice::persist_charge_context($order, $payload);
+            }
             $order->save();
         }
 
@@ -2352,6 +2363,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->log_payment('update_hosted_page success | pruid=' . $page_request_uid, 'info', $order->get_id());
         $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $order->update_meta_data('_payplus_slim_page_request_uid', $page_request_uid);
+        if (class_exists('WC_PayPlus_Slim_Invoice')) {
+            WC_PayPlus_Slim_Invoice::persist_charge_context($order, $payload);
+        }
         $order->save();
 
         if ($session) {
@@ -2794,6 +2808,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         $order->update_meta_data('_payplus_slim_payload', wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $order->update_meta_data('_payplus_slim_page_request_uid', $body->data->page_request_uid ?? '');
+        if (class_exists('WC_PayPlus_Slim_Invoice')) {
+            WC_PayPlus_Slim_Invoice::persist_charge_context($order, $payload);
+        }
         $order->save();
 
         $this->log_payment(

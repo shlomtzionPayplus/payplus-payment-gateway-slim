@@ -27,6 +27,14 @@ define('PAYPLUS_SLIM_PLUGIN_BASENAME', plugin_basename(__FILE__));
 define('PAYPLUS_SLIM_API_URL_PRODUCTION', 'https://restapi.payplus.co.il/api/v1.0/');
 define('PAYPLUS_SLIM_API_URL_DEV', 'https://restapidev.payplus.co.il/api/v1.0/');
 
+add_action('init', static function (): void {
+    load_plugin_textdomain(
+        'payplus-payment-gateway-slim',
+        false,
+        dirname(PAYPLUS_SLIM_PLUGIN_BASENAME) . '/languages'
+    );
+});
+
 add_action('before_woocommerce_init', function () {
     if (class_exists(\Automattic\WooCommerce\Utilities\FeaturesUtil::class)) {
         \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility('custom_order_tables', __FILE__, true);
@@ -47,6 +55,7 @@ add_action('plugins_loaded', function () {
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-express-checkout.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-menus.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-order.php';
+    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-invoice.php';
 
     add_filter('woocommerce_payment_gateways', function (array $gateways): array {
         $gateways[] = 'WC_PayPlus_Slim_Gateway';
@@ -57,6 +66,7 @@ add_action('plugins_loaded', function () {
 
     WC_PayPlus_Slim_Admin_Menus::init();
     WC_PayPlus_Slim_Admin_Order::init();
+    WC_PayPlus_Slim_Invoice::init();
     WC_PayPlus_Slim_Apple_Pay::init();
     WC_PayPlus_Slim_Express_Checkout::init();
 

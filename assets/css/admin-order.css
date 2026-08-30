@@ -133,6 +133,41 @@
     margin: 0;
 }
 
+.payplus-slim-invoice {
+    display: inline-flex;
+    align-items: center;
+}
+
+.payplus-slim-invoice__link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.payplus-slim-invoice__link .dashicons {
+    font-size: 20px;
+    height: 20px;
+    width: 20px;
+}
+
+.payplus-slim-invoice__status,
+.payplus-slim-invoice--na {
+    color: #646970;
+}
+
+.payplus-slim-invoice-single {
+    margin: 0 0 12px;
+}
+
+.payplus-slim-invoice-single__notice {
+    display: block;
+    margin-top: 6px;
+}
+
+.payplus-slim-invoice-single__notice.is-error {
+    color: #d63638;
+}
+
 .payplus-slim-order-raw-list pre {
     background: #f6f7f7;
     border: 1px solid #dcdcde;

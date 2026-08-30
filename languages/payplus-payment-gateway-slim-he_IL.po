@@ -539,3 +539,40 @@ msgstr ""
 #: includes/class-wc-payplus-slim-gateway.php:181
 msgid "Displays a fixed Google Pay button near the top side of the checkout viewport. The normal Google Pay payment option remains available."
 msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:876
+msgid "Invoice+ receipts"
+msgstr "קבלות חשבונית+"
+
+#: includes/class-wc-payplus-slim-gateway.php:878
+msgid "Show Invoice+ document links on WooCommerce orders"
+msgstr "הצג קישורי מסמכי חשבונית+ בהזמנות WooCommerce"
+
+#: includes/class-wc-payplus-slim-invoice.php:78
+msgid "The receipt is not available yet."
+msgstr "הקבלה עדיין לא זמינה"
+
+#: includes/class-wc-payplus-slim-invoice.php:79
+msgid "View receipt"
+msgstr "הצג קבלה"
+
+#: includes/class-wc-payplus-slim-invoice.php:173
+msgid "View Invoice+ doc"
+msgstr "הצג מסמך חשבונית+"
+
+#: includes/class-wc-payplus-slim-invoice.php:80
+msgid "Looking up receipt…"
+msgstr "מחפש קבלה…"
+
+#: includes/class-wc-payplus-slim-invoice.php:96
+msgid "Invoice+"
+msgstr "חשבונית+"
+
+#: includes/class-wc-payplus-slim-invoice.php:147
+msgid "Invoice+ doc pending"
+msgstr "מסמך חשבונית+ בהמתנה"
+
+#: includes/class-wc-payplus-slim-invoice.php:563
+#: includes/class-wc-payplus-slim-invoice.php:566
+msgid "View Invoice+ receipt"
+msgstr "הצג קבלת חשבונית+"
