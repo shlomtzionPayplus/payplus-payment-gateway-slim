@@ -486,18 +486,6 @@ body.payplus-hf-is-processing {
     margin-inline-start: auto;
 }
 
-.pp-hf-skel-gpay-wrap {
-    width: 90%;
-    margin: 0.4em auto 0.6em;
-}
-
-.pp-hf-skel-gpay {
-    width: 100%;
-    height: 40px;
-    border-radius: 8px;
-    background: #c8cdd2;
-}
-
 .pp-hf-skeleton-wrap .expiry-wrapper,
 .pp-hf-skeleton-wrap #cvv-fld {
     display: flex !important;

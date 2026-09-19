@@ -65,10 +65,6 @@ class WC_PayPlus_Slim_Apple_Pay
             return true;
         }
 
-        if (($settings['embedded_enable_apple_pay'] ?? 'no') === 'yes') {
-            return true;
-        }
-
         $iframe_modes = ['popup_iframe', 'inline_iframe', 'iframe_page'];
         $display_mode = $settings['display_mode'] ?? 'redirect';
         $auto_load    = ($settings['auto_load_apple_pay_script'] ?? 'yes') === 'yes';

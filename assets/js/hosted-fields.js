@@ -28,21 +28,6 @@
     var config = payplusHosted;
     var hostedData = config.hostedResponse;
     var isRtl = !!config.isRtl;
-    var enableGooglePaySetting = !!config.enableGooglePay;
-    var enableGooglePay = false; // resolved via Google isReadyToPay
-    // Apple Pay: ApplePaySession.canMakePayments() — no UA sniffing.
-    var canMakeApplePayPayments = (function () {
-        try {
-            return !!(
-                window.ApplePaySession &&
-                typeof window.ApplePaySession.canMakePayments === "function" &&
-                window.ApplePaySession.canMakePayments()
-            );
-        } catch (e) {
-            return false;
-        }
-    })();
-    var enableApplePay = !!config.enableApplePay && canMakeApplePayPayments;
     var direction = isRtl ? 'right' : 'left';
     var monthLabel = isRtl ? 'חודש' : 'Month';
     var yearLabel = isRtl ? 'שנה' : 'Year';
@@ -55,22 +40,12 @@
     var sdkReady = false;
     var amountUpdateRunning = false;
     var amountUpdatePending = false;
-    var regenTimeout = null;        // pending cart-change regen timer
-    var googlePayConfigured = false; // true once .SetGooglePay() is called on the SDK
     var originalStoreHTML = null;   // snapshot of #payplus-slim-hosted-store before SDK mutates it
     // The SDK is initialized inside the permanent store, never in WC's
     // replaceable payment box. Once initialization settles, the complete DOM
     // can safely move between the store and checkout target.
     var mounting = false;
     var checkoutUpdating = false;
-
-    function $hostedEl(selector) {
-        var $fromStore = $('#payplus-slim-hosted-store').find(selector);
-        if ($fromStore.length) {
-            return $fromStore;
-        }
-        return $('#payment-form').find(selector);
-    }
 
     function log() {
         // eslint-disable-next-line no-console
@@ -177,8 +152,6 @@
     function buildSkeletonHtml($stored) {
         var expirySide = isRtl ? 'right' : 'left';
         var cvvSide = isRtl ? 'left' : 'right';
-        // Skeleton may render before isReadyToPay resolves; prefer the setting.
-        var showGpay = enableGooglePaySetting;
         var showInvoice = $stored && $stored.find('#invoice-name-wrapper').length &&
             $stored.find('#invoice-name-wrapper').is(':visible');
         var showPhone = $stored && $stored.find('.card-holder-phone-wrapper').length &&
@@ -194,14 +167,6 @@
                                 '<div class="pp-hf-skel-bar pp-hf-skel-header"></div>' +
                             '</div>'
         );
-
-        if (showGpay) {
-            html += (
-                '<div class="pp-hf-skel-gpay-wrap">' +
-                    '<div class="pp-hf-skel-bar pp-hf-skel-gpay"></div>' +
-                '</div>'
-            );
-        }
 
         html += skeletonFieldBlock(); // name
         html += skeletonFieldBlock(); // ID
@@ -286,39 +251,6 @@
         return !!(document.querySelector('#cc') && document.querySelector('#cvv'));
     }
 
-    function resolveGooglePayEnabled() {
-        if (!enableGooglePaySetting) {
-            return Promise.resolve(false);
-        }
-        if (typeof window.payplusSlimGooglePayCanMakePayment !== 'function') {
-            return Promise.resolve(false);
-        }
-        return window.payplusSlimGooglePayCanMakePayment();
-    }
-
-    function configureWalletButtons(hf) {
-        googlePayConfigured = false;
-
-        if (enableApplePay && $hostedEl('#applePayButton').length) {
-            hf.SetApplePay('#applePayButton');
-            log('configureWalletButtons: SetApplePay OK');
-        } else {
-            // Setting may be on, but browser has no Apple Pay.
-            $hostedEl('#applePayButton').remove();
-        }
-
-        resolveGooglePayEnabled().then(function (ok) {
-            enableGooglePay = !!ok;
-            if (enableGooglePay && $hostedEl('#googlePayButton').length) {
-                hf.SetGooglePay('#googlePayButton');
-                googlePayConfigured = true;
-                log('configureWalletButtons: SetGooglePay OK');
-            } else {
-                $hostedEl('#googlePayButton').remove();
-            }
-        });
-    }
-
     // ─── Mount / init (runs at most once) ──────────────────────────────────────
 
     function setupAndMount(syncAmount) {
@@ -330,25 +262,6 @@
         }
 
         if (sdkInitialized) {
-            // When a cart change requires a full regen (Google Pay amount is
-            // baked into the payment page), skip moveToTarget() entirely so
-            // the form never flickers back in. The form stays in the store
-            // while the skeleton shows immediately in the empty target.
-            if (syncAmount && googlePayConfigured) {
-                log('setupAndMount: googlePayConfigured=true — full regen on cart change (deferred, skeleton up)');
-                // Form is already in the store (moved there by update_checkout
-                // handler). Measure it and show the skeleton right now.
-                showSkeleton();
-                // Debounce: WC session writes happen after the AJAX response,
-                // so wait briefly before fetching new UUIDs.
-                clearTimeout(regenTimeout);
-                regenTimeout = setTimeout(function () {
-                    regenTimeout = null;
-                    handleRegenerate(true);
-                }, 500);
-                return;
-            }
-
             var moved = moveToTarget();
             if (!moved || !fieldsAreWorking()) {
                 log('setupAndMount: mounted fields unavailable (moveToTarget=' + moved + ')');
@@ -424,8 +337,6 @@
         .AddField('notes', '[name=notes]', '.notes-wrapper')
         .SetRecaptcha('#recaptcha');
 
-        configureWalletButtons(hf);
-
         hf.SetHostedFieldsStyles(
             '::placeholder {color: #A2ADB5;} ' +
             '.hf-inp-name-cc {font-size:1rem !important;text-align:' + direction + '} ' +
@@ -464,8 +375,6 @@
             ' — hosted_fields_uuid=' + data.hosted_fields_uuid +
             ' pruid=' + data.page_request_uid +
             ' | global hostedData pruid=' + (hostedData && hostedData.page_request_uid) +
-            ' | #googlePayButton exists=' + ($hostedEl('#googlePayButton').length > 0) +
-                ' children=' + $hostedEl('#googlePayButton').children().length +
             ' | #cc exists=' + ($('#cc').length > 0) +
             ' #cvv exists=' + ($('#cvv').length > 0) +
             ' hf-type=' + (typeof hf));
@@ -482,10 +391,7 @@
             await hf.InitPaymentPage;
             mounting = false;
             sdkReady = true;
-            log('createPaymentPage: InitPaymentPage done — #googlePayButton children=' +
-                $hostedEl('#googlePayButton').children().length +
-                ' has-iframe=' + ($hostedEl('#googlePayButton').find('iframe').length > 0) +
-                ' iframe-src=' + ($hostedEl('#googlePayButton').find('iframe').attr('src') || 'none'));
+            log('createPaymentPage: InitPaymentPage done');
             if (checkoutUpdating) {
                 log('createPaymentPage: SDK ready; waiting for current checkout refresh to finish');
             } else {
@@ -746,8 +652,7 @@
                 }
 
                 log('handleRegenerate: DOM ready — #cc=' + $('#cc').length +
-                    ' #cvv=' + $('#cvv').length +
-                    ' #googlePayButton=' + $hostedEl('#googlePayButton').length);
+                    ' #cvv=' + $('#cvv').length);
 
                 try {
                     hf = new PayPlusHostedFieldsDom();
@@ -798,8 +703,6 @@
                     hf.SetRecaptcha('#recaptcha');
                     log('handleRegenerate: SetRecaptcha OK');
 
-                    configureWalletButtons(hf);
-
                     hf.SetHostedFieldsStyles(
                         '::placeholder {color: #A2ADB5;} ' +
                         '.hf-inp-name-cc {font-size:1rem !important;text-align:' + direction + '} ' +
@@ -812,11 +715,6 @@
                     log('handleRegenerate: calling createPaymentPage with pruid=' + hostedData.page_request_uid +
                         ' uuid=' + hostedData.hosted_fields_uuid);
                     mountInProgress = createPaymentPage(hostedData);
-                    mountInProgress && mountInProgress.then && mountInProgress.then(function () {
-                        var $gpBtn = $hostedEl('#googlePayButton');
-                        log('handleRegenerate: createPaymentPage resolved — #googlePayButton children=' + $gpBtn.children().length +
-                            ' has-iframe=' + ($gpBtn.find('iframe').length > 0));
-                    });
 
                     $('#pp-hf-error').fadeOut();
                 } catch (sdkErr) {

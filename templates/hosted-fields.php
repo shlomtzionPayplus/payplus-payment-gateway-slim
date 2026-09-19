@@ -21,12 +21,6 @@ $payplus_slim_opposite  = $payplus_slim_locale !== 'he_IL' ? 'left' : 'right';
                 <div id="hostedTop">
                     <div class="topText"><?php esc_html_e('Credit card', 'payplus-payment-gateway-slim'); ?></div>
                 </div>
-                <?php if (!empty($embedded_google_pay_enabled)) : ?>
-                <div id="googlePayButton"></div>
-                <?php endif; ?>
-                <?php if (!empty($embedded_apple_pay_enabled)) : ?>
-                <div id="applePayButton"></div>
-                <?php endif; ?>
                 <div id="card-holder-name-wrapper" class="fld-wrapper">
                     <label><?php esc_html_e('Name', 'payplus-payment-gateway-slim'); ?></label>
                     <input type="text" id="card-holder-name" class="forms-control" value="" autocomplete="cc-name" />

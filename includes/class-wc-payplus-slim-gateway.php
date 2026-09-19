@@ -27,8 +27,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private bool $apple_pay_floating_button_enabled;
     private bool $show_hosted_amount;
     private bool $show_powered_by;
-    private bool $embedded_google_pay_enabled;
-    private bool $embedded_apple_pay_enabled;
     private ?int $log_order_context = null;
     /** Whether an admin settings section card is currently open. */
     private bool $settings_section_open = false;
@@ -69,8 +67,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->apple_pay_floating_button_enabled = $this->get_option('enable_apple_pay_floating_button', 'yes') === 'yes';
         $this->show_hosted_amount = $this->get_option('show_hosted_amount', 'yes') === 'yes';
         $this->show_powered_by = $this->get_option('show_powered_by', 'no') === 'yes';
-        $this->embedded_google_pay_enabled = $this->get_option('embedded_enable_google_pay', 'no') === 'yes';
-        $this->embedded_apple_pay_enabled = $this->get_option('embedded_enable_apple_pay', 'no') === 'yes';
 
         if ($this->display_mode === 'embedded') {
             $this->has_fields = true;
@@ -751,29 +747,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
                 'class'       => 'payplus-slim-field-embedded',
             ],
-            'embedded_enable_google_pay' => [
-                'title'       => __('Google Pay Button', 'payplus-payment-gateway-slim'),
-                'type'        => 'checkbox',
-                'label'       => __('Show Google Pay inside PayPlus Embedded', 'payplus-payment-gateway-slim'),
-                'description' => __('Adds the Google Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'default'     => 'no',
-                'class'       => 'payplus-slim-field-embedded',
-            ],
-            'embedded_enable_apple_pay' => [
-                'title'       => __('Apple Pay Button', 'payplus-payment-gateway-slim'),
-                'type'        => 'checkbox',
-                'label'       => __('Show Apple Pay inside PayPlus Embedded', 'payplus-payment-gateway-slim'),
-                'description' => __('Adds the Apple Pay wallet button to the PayPlus Embedded form in Classic and Blocks checkout.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'default'     => 'no',
-                'class'       => 'payplus-slim-field-embedded',
-            ],
-
             'express_section' => [
                 'title'       => __('Express Checkout', 'payplus-payment-gateway-slim'),
                 'type'        => 'title',
-                'description' => __('One-click wallet buttons above checkout (WooCommerce express area). Separate from payment-page wallets and Embedded buttons.', 'payplus-payment-gateway-slim')
+                'description' => __('One-click wallet buttons above checkout (WooCommerce express area). Separate from payment-page wallets.', 'payplus-payment-gateway-slim')
                     . ' <span class="error-express-checkout" style="color:#b32d2e;display:block;margin-top:6px;"></span>'
                     . ' <span class="loading-express" style="display:none;">'
                     . esc_html__('Connecting Google Pay…', 'payplus-payment-gateway-slim')
@@ -1202,9 +1179,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
 
         $hosted_deps = ['jquery', 'wp-i18n', 'payplus-slim-sdk'];
-        if ($this->embedded_google_pay_enabled) {
-            $hosted_deps[] = WC_PayPlus_Slim_Google_Pay::enqueue_availability_script();
-        }
 
         wp_enqueue_script(
             'payplus-slim-hosted',
@@ -1225,8 +1199,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'confirmNonce'     => wp_create_nonce('payplus_slim_hosted_confirm'),
             'maxInstallments'  => $this->max_installments,
             'isRtl'            => is_rtl(),
-            'enableGooglePay'  => $this->embedded_google_pay_enabled,
-            'enableApplePay'   => $this->embedded_apple_pay_enabled,
             'showHostedAmount' => $this->show_hosted_amount,
             'showPoweredBy'    => $this->show_powered_by,
         ]);
@@ -1286,8 +1258,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $max_installments            = $this->max_installments;
         $show_amount                 = $this->show_hosted_amount;
         $show_powered_by             = $this->show_powered_by;
-        $embedded_google_pay_enabled = $this->embedded_google_pay_enabled;
-        $embedded_apple_pay_enabled  = $this->embedded_apple_pay_enabled;
         $cart_total                  = WC()->cart ? WC()->cart->get_total('') : '';
         $currency_symbol             = get_woocommerce_currency_symbol();
         // Keep the initial markup rendered but far off-screen. display:none can

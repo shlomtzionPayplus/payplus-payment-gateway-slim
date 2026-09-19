@@ -80,20 +80,6 @@
     const confirmNonce = gatewayData.confirmNonce || "";
     const maxInstallments = gatewayData.maxInstallments || 1;
     const isRtl = !!gatewayData.isRtl;
-    const enableGooglePaySetting = !!gatewayData.enableGooglePay;
-    // Apple Pay: ApplePaySession.canMakePayments() — no UA sniffing.
-    const canMakeApplePayPayments = () => {
-        try {
-            return !!(
-                window.ApplePaySession &&
-                typeof window.ApplePaySession.canMakePayments === "function" &&
-                window.ApplePaySession.canMakePayments()
-            );
-        } catch (e) {
-            return false;
-        }
-    };
-    const enableApplePay = !!gatewayData.enableApplePay && canMakeApplePayPayments();
     const showHostedAmount = !!gatewayData.showHostedAmount;
     const showPoweredBy = !!gatewayData.showPoweredBy;
     const currencySymbol = decodeEntities(gatewayData.currencySymbol || "");
@@ -318,7 +304,7 @@
         }).then((r) => r.json());
     }
 
-    function initSdkInstance(hf, direction, expiryPlaceholder, enableGooglePay) {
+    function initSdkInstance(hf, direction, expiryPlaceholder) {
         hf.SetMainFields({
             cc: {
                 elmSelector: "#cc",
@@ -359,20 +345,6 @@
             .AddField("notes", "[name=notes]", ".notes-wrapper")
             .SetRecaptcha("#recaptcha");
 
-        if (enableGooglePay) {
-            hf.SetGooglePay("#googlePayButton");
-        } else {
-            const gpayEl = document.querySelector(
-                "#payment-form #googlePayButton, .pp_iframe_h #googlePayButton"
-            );
-            if (gpayEl) {
-                gpayEl.remove();
-            }
-        }
-        if (enableApplePay) {
-            hf.SetApplePay("#applePayButton");
-        }
-
         hf.SetHostedFieldsStyles(
                 "::placeholder {color: #A2ADB5;} " +
                     ".hf-inp-name-cc {font-size:1rem !important;text-align:" + direction + "} " +
@@ -387,10 +359,6 @@
         const containerRef = useRef(null);
         const sdkInitialized = useRef(false);
         const lastCartTotal = useRef(null);
-        const [enableGooglePay, setEnableGooglePay] = useState(false);
-        const [googlePayChecked, setGooglePayChecked] = useState(
-            !enableGooglePaySetting
-        );
 
         const direction = isRtl ? "right" : "left";
         const opposite = isRtl ? "left" : "right";
@@ -401,32 +369,6 @@
             : monthLabel + " / " + yearLabel;
 
         useEffect(() => {
-            if (!enableGooglePaySetting) {
-                setEnableGooglePay(false);
-                setGooglePayChecked(true);
-                return;
-            }
-
-            let cancelled = false;
-            const check =
-                typeof window.payplusSlimGooglePayCanMakePayment === "function"
-                    ? window.payplusSlimGooglePayCanMakePayment()
-                    : Promise.resolve(false);
-
-            check.then((ok) => {
-                if (cancelled) return;
-                setEnableGooglePay(!!ok);
-                setGooglePayChecked(true);
-            });
-
-            return () => {
-                cancelled = true;
-            };
-        }, []);
-
-        // Initialize SDK on mount (after Google Pay availability is known).
-        useEffect(() => {
-            if (!googlePayChecked) return;
             if (sdkInitialized.current) return;
             if (!containerRef.current) return;
             if (!hostedData || !hostedData.hosted_fields_uuid) return;
@@ -439,7 +381,7 @@
             sdkInitialized.current = true;
 
             const hf = new PayPlusHostedFieldsDom();
-            initSdkInstance(hf, direction, expiryPlaceholder, enableGooglePay);
+            initSdkInstance(hf, direction, expiryPlaceholder);
 
             let mounted = true;
             let revealTimer = null;
@@ -491,7 +433,7 @@
                     window.clearTimeout(revealTimer);
                 }
             };
-        }, [sdkKey, googlePayChecked, enableGooglePay]);
+        }, [sdkKey]);
 
         // Subscribe to cart total changes and update the hosted page amount
         useEffect(() => {
@@ -569,10 +511,6 @@
                                     creditCardLabel
                                 )
                             ),
-                            enableGooglePay &&
-                                createElement("div", { id: "googlePayButton" }),
-                            enableApplePay &&
-                                createElement("div", { id: "applePayButton" }),
                             // Card holder name
                             createElement(
                                 "div",
