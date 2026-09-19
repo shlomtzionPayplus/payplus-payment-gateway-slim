@@ -1001,9 +1001,11 @@
             if (displayMode !== "embedded" || !onCheckoutFail) return;
             return onCheckoutFail(() => {
                 resetEmbeddedCheckout();
+                hostedFieldsNeedsRegen = true;
+                handleRegenerate();
                 return true;
             });
-        }, [onCheckoutFail, resetEmbeddedCheckout]);
+        }, [onCheckoutFail, resetEmbeddedCheckout, handleRegenerate]);
 
         // Handle onCheckoutSuccess for payment-page and hosted-fields modes.
         useEffect(() => {
@@ -1074,7 +1076,8 @@
                                       "payplus-payment-gateway-slim"
                                   )
                         );
-                        resetEmbeddedCheckout();
+                        hostedFieldsNeedsRegen = true;
+                        handleRegenerate();
                         return true;
                     }
 

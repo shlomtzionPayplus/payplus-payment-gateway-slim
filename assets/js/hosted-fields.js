@@ -46,6 +46,9 @@
     // can safely move between the store and checkout target.
     var mounting = false;
     var checkoutUpdating = false;
+    var regenerating = false;
+    var hostedCheckoutPosted = false;
+    var regenAfterInitFail = false;
 
     function log() {
         // eslint-disable-next-line no-console
@@ -414,6 +417,11 @@
             await wait(2000);
             if (!fieldsAreWorking()) {
                 log('createPaymentPage: fields still not working after retries — showing error');
+                if (!regenAfterInitFail) {
+                    regenAfterInitFail = true;
+                    handleRegenerate(true);
+                    return;
+                }
                 showFieldError(isRtl ? 'שגיאה באתחול שדות התשלום.' : 'Error initializing payment fields.');
             } else {
                 sdkReady = true;
@@ -584,6 +592,11 @@
     // silent=true suppresses the "Reinitializing…" message; used when a cart
     // change triggers a regen rather than an SDK error.
     function handleRegenerate(silent) {
+        if (regenerating) {
+            log('handleRegenerate: already running — ignored');
+            return;
+        }
+        regenerating = true;
         log('handleRegenerate: START silent=' + !!silent +
             ' | old pruid=' + (hostedData && hostedData.page_request_uid) +
             ' | old uuid=' + (hostedData && hostedData.hosted_fields_uuid));
@@ -717,20 +730,24 @@
                     mountInProgress = createPaymentPage(hostedData);
 
                     $('#pp-hf-error').fadeOut();
+                    regenerating = false;
                 } catch (sdkErr) {
                     log('handleRegenerate: SDK rebuild threw — ' + (sdkErr && sdkErr.message), sdkErr);
                     hideSkeleton();
                     stopPaymentProcessing();
+                    regenerating = false;
                     showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
                 }
             } else {
                 hideSkeleton();
                 stopPaymentProcessing();
+                regenerating = false;
                 showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
             }
         }).fail(function () {
             hideSkeleton();
             stopPaymentProcessing();
+            regenerating = false;
             showFieldError(isRtl ? 'שגיאה באתחול מחדש. רעננ/י את הדף.' : 'Reinitialization failed. Please refresh the page.');
         });
     }
@@ -778,6 +795,7 @@
             return false;
         }
 
+        hostedCheckoutPosted = true;
         showProcessingOverlay();
         return true;
     });
@@ -785,8 +803,15 @@
     // Validation, Store/API, or gateway failures return classic checkout to an
     // editable state. WooCommerce emits this for process_payment failures too.
     $(document.body).on('checkout_error', function () {
+        var needsFreshPage = paymentSubmitted || hostedCheckoutPosted;
+        hostedCheckoutPosted = false;
         if ($('#payplus-hf-processing-overlay').hasClass('is-active')) {
             stopPaymentProcessing();
+        }
+        // A failed Update/charge leaves the current UUID unusable. Rebuild
+        // here so classic-only shops do not need a Blocks visit or refresh.
+        if (needsFreshPage && sdkInitialized) {
+            handleRegenerate(true);
         }
     });
 

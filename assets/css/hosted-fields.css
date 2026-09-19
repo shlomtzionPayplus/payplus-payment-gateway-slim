@@ -348,7 +348,7 @@
     order: 2;
 }
 
-.pp_iframe_h iframe {
+.pp_iframe_h iframe:not(.hsted-Flds--r-secure3ds-iframe) {
     border: 0;
     max-height: 38px;
     outline: none;
@@ -450,10 +450,32 @@ body.payplus-hf-is-processing {
     margin-right: auto;
 }
 
-/* 3DS iframe */
-.hsted-Flds--r-secure3ds-iframe {
-    border-radius: 15px;
-    background: white;
+/* 3DS challenge — SDK default is 500×500, which clips ACS pages. */
+iframe.hsted-Flds--r-secure3ds-iframe {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%) !important;
+    width: min(960px, calc(100vw - 24px)) !important;
+    height: min(780px, calc(100vh - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100vh - 24px) !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 16px !important;
+    background: #fff !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+    z-index: 1000001 !important;
+}
+
+@media screen and (max-width: 600px) {
+    iframe.hsted-Flds--r-secure3ds-iframe {
+        width: calc(100vw - 16px) !important;
+        height: calc(100vh - 16px) !important;
+        border-radius: 12px !important;
+    }
 }
 
 /* ─── Regen loading skeleton ────────────────────────────────────────────── */

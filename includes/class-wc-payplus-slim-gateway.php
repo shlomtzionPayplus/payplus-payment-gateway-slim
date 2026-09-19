@@ -1082,6 +1082,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             }
 
             $this->prepare_hosted_checkout_context('classic');
+            // A full classic page load always needs a new UUID. Reusing one
+            // that the browser already initialized (or already charged) makes
+            // PayPlus reject InitPaymentPage — the fields never appear.
+            $this->invalidate_hosted_session_page();
             $this->enqueue_hosted_scripts();
             if (!$wallet_payment_page_enabled) {
                 return;
@@ -1286,6 +1290,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             $updated = $this->update_hosted_page($order);
             $this->debug_log('process_payment: final update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
             if (!$updated) {
+                $this->invalidate_hosted_session_page();
                 $this->log_payment('process_payment failed | embedded update_hosted_page returned false', 'error', $order_id);
                 wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-payment-gateway-slim'), 'error');
                 return ['result' => 'fail', 'redirect' => ''];
@@ -1935,9 +1940,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         if ($previous !== $context) {
             $from = $previous ?: 'unset';
             $this->debug_log("checkout context changed {$from} -> {$context}; clearing session hosted page");
-            $session->set('payplus_slim_hosted_full', null);
-            $session->set('payplus_slim_hosted_target', null);
-            $session->set('payplus_slim_page_request_uid', null);
+            $this->invalidate_hosted_session_page();
         }
 
         $session->set('payplus_slim_checkout_context', $context);
@@ -1946,6 +1949,23 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     public function get_hosted_checkout_context(): string
     {
         return WC()->session ? (string) WC()->session->get('payplus_slim_checkout_context') : '';
+    }
+
+    /**
+     * Drop the cached hosted-fields page so the next generateLink is fresh.
+     */
+    public function invalidate_hosted_session_page(): void
+    {
+        $session = WC()->session;
+        if (!$session) {
+            return;
+        }
+
+        $session->set('payplus_slim_hosted_data', null);
+        $session->set('payplus_slim_hosted_ts', null);
+        $session->set('payplus_slim_hosted_full', null);
+        $session->set('payplus_slim_hosted_target', null);
+        $session->set('payplus_slim_page_request_uid', null);
     }
 
     /**
@@ -2184,7 +2204,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (function_exists('is_checkout_pay_page') && is_checkout_pay_page() && !empty($wp->query_vars['order-pay'])) {
             $order = wc_get_order(absint($wp->query_vars['order-pay']));
-            if ($order && $this->order_belongs_to_gateway($order)) {
+            if ($order && $this->order_belongs_to_gateway($order) && !$this->order_is_finalized($order)) {
                 return $order;
             }
         }
@@ -2194,7 +2214,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if ($pending_id) {
             $order = wc_get_order($pending_id);
-            if ($order && $this->order_belongs_to_gateway($order)) {
+            if (
+                $order
+                && $this->order_belongs_to_gateway($order)
+                && !$this->order_is_finalized($order)
+            ) {
                 return $order;
             }
         }
@@ -2301,6 +2325,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             $this->debug_log('update_hosted_page FAILED: ' . $response->get_error_message());
+            $this->invalidate_hosted_session_page();
             return false;
         }
 
@@ -2309,6 +2334,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if ($status !== 'success') {
             $this->debug_log('update_hosted_page REJECTED: ' . ($body['results']['description'] ?? 'unknown'));
+            $this->invalidate_hosted_session_page();
             return false;
         }
 
@@ -2628,15 +2654,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         check_ajax_referer('payplus_slim_hosted_confirm', 'nonce');
 
-        // Clear ALL session-cached hosted data so generate_hosted_page makes a fresh API call
-        $session = WC()->session;
-        if ($session) {
-            $session->set('payplus_slim_hosted_data', null);
-            $session->set('payplus_slim_hosted_ts', null);
-            $session->set('payplus_slim_hosted_full', null);
-            $session->set('payplus_slim_hosted_target', null);
-            $session->set('payplus_slim_page_request_uid', null);
-        }
+        $this->invalidate_hosted_session_page();
 
         $order       = $this->get_pending_order_for_gateway();
         $hosted_data = $this->generate_hosted_page($order);
@@ -3522,9 +3540,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         }
         if (WC()->session) {
             WC()->session->__unset('order_awaiting_payment');
-            WC()->session->set('payplus_slim_hosted_full', null);
-            WC()->session->set('payplus_slim_hosted_target', null);
-            WC()->session->set('payplus_slim_page_request_uid', null);
+            WC()->session->__unset('payplus_slim_checkout_context');
+            $this->invalidate_hosted_session_page();
         }
     }
 

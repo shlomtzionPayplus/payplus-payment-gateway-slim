@@ -146,7 +146,22 @@ class WC_PayPlus_Slim_Invoice
         echo '>';
 
         if ($cached !== '') {
-            echo self::link_html($cached);
+            echo wp_kses(
+                self::link_html($cached),
+                [
+                    'a'    => [
+                        'class'  => true,
+                        'href'   => true,
+                        'target' => true,
+                        'rel'    => true,
+                        'title'  => true,
+                    ],
+                    'span' => [
+                        'class'       => true,
+                        'aria-hidden' => true,
+                    ],
+                ]
+            );
         } else {
             echo '<span class="payplus-slim-invoice__status">'
                 . esc_html__('Invoice+ doc pending', 'payplus-payment-gateway-slim')
@@ -188,7 +203,9 @@ class WC_PayPlus_Slim_Invoice
             wp_send_json_success([]);
         }
 
-        $raw_ids = isset($_POST['order_ids']) ? wp_unslash($_POST['order_ids']) : [];
+        $raw_ids = isset($_POST['order_ids'])
+            ? map_deep(wp_unslash($_POST['order_ids']), 'sanitize_text_field')
+            : [];
         if (!is_array($raw_ids)) {
             $raw_ids = [$raw_ids];
         }

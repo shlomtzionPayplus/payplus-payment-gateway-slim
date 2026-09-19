@@ -28,11 +28,13 @@ define('PAYPLUS_SLIM_API_URL_PRODUCTION', 'https://restapi.payplus.co.il/api/v1.
 define('PAYPLUS_SLIM_API_URL_DEV', 'https://restapidev.payplus.co.il/api/v1.0/');
 
 add_action('init', static function (): void {
+    // phpcs:disable PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- .mo files ship with the plugin; keep explicit load off WordPress.org.
     load_plugin_textdomain(
         'payplus-payment-gateway-slim',
         false,
         dirname(PAYPLUS_SLIM_PLUGIN_BASENAME) . '/languages'
     );
+    // phpcs:enable PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound
 });
 
 add_action('before_woocommerce_init', function () {
