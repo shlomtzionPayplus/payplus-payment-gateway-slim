@@ -125,7 +125,7 @@
             "On: General, Display Mode, and API Credentials only.";
         var hintOff =
             i18n.coreSettingsHintOff ||
-            "Off: General, Display Mode, API Credentials, PayPlus Embedded, Express Checkout, Google Pay & Apple Pay, Orders & Transactions, and Logging.";
+            "Off: General, Display Mode, API Credentials, PayPlus Embedded, Google Pay & Apple Pay, Orders & Transactions, and Logging.";
 
         var stored = null;
         try {
@@ -200,62 +200,6 @@
                 text: message,
             })
         );
-    }
-
-    function bindExpressGooglePayInit() {
-        var $checkbox = $("#woocommerce_payplus-slim_express_enable_google_pay");
-        if (!$checkbox.length || !window.payplusSlimAdmin) {
-            return;
-        }
-
-        $checkbox.on("change", function (event) {
-            event.preventDefault();
-            var $self = $(this);
-            var checked = $self.prop("checked");
-            var $error = $(".error-express-checkout");
-            var $loading = $(".loading-express");
-
-            $error.html("");
-            if (!checked) {
-                return;
-            }
-
-            $loading.fadeIn();
-            $.ajax({
-                type: "post",
-                dataType: "json",
-                url: window.payplusSlimAdmin.ajaxUrl,
-                data: {
-                    action: "payplus_slim_express_initialized",
-                    method: "google-pay",
-                    nonce: window.payplusSlimAdmin.nonce,
-                },
-                success: function (response) {
-                    $loading.fadeOut();
-                    if (!response || !response.status) {
-                        var description =
-                            (response &&
-                                response.response_initialized &&
-                                response.response_initialized.results &&
-                                response.response_initialized.results.description) ||
-                            "Express Checkout initialization failed";
-                        if (description && typeof description === "object") {
-                            description =
-                                description.description || JSON.stringify(description);
-                        }
-                        $error.html("<b>PayPlus error: </b>" + description);
-                        $self.prop("checked", false);
-                    }
-                },
-                error: function () {
-                    $loading.fadeOut();
-                    $error.html(
-                        "<b>PayPlus error: </b>Could not reach PayPlus to initialize Google Pay."
-                    );
-                    $self.prop("checked", false);
-                },
-            });
-        });
     }
 
     function getActiveCredentialFields() {
@@ -565,7 +509,6 @@
         }
 
         syncVisibility();
-        bindExpressGooglePayInit();
         bindCredentialsTest();
         initShowAllSettingsToggle();
         initStickySave();

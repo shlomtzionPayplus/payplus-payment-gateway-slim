@@ -52,7 +52,6 @@ add_action('plugins_loaded', function () {
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-google-pay.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay-gateway.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-apple-pay.php';
-    require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-express-checkout.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-menus.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-admin-order.php';
     require_once PAYPLUS_SLIM_PLUGIN_DIR . 'includes/class-wc-payplus-slim-invoice.php';
@@ -68,7 +67,6 @@ add_action('plugins_loaded', function () {
     WC_PayPlus_Slim_Admin_Order::init();
     WC_PayPlus_Slim_Invoice::init();
     WC_PayPlus_Slim_Apple_Pay::init();
-    WC_PayPlus_Slim_Express_Checkout::init();
 
     add_action('admin_enqueue_scripts', function (string $hook): void {
         if ($hook !== 'woocommerce_page_wc-settings') {
@@ -101,7 +99,6 @@ add_action('plugins_loaded', function () {
                 'payplusSlimAdmin',
                 [
                     'ajaxUrl'    => admin_url('admin-ajax.php'),
-                    'nonce'      => wp_create_nonce('payplus_slim_express'),
                     'adminNonce' => wp_create_nonce('payplus_slim_admin'),
                     'i18n'       => [
                         'noPassVatWarning' => __('Do not pass: no VAT will be sent to PayPlus.', 'payplus-payment-gateway-slim'),
@@ -111,7 +108,7 @@ add_action('plugins_loaded', function () {
                         'saveChanges' => __('Save changes', 'payplus-payment-gateway-slim'),
                         'coreSettings' => __('Core settings', 'payplus-payment-gateway-slim'),
                         'coreSettingsHintOn' => __('On: General, Display Mode, and API Credentials only.', 'payplus-payment-gateway-slim'),
-                        'coreSettingsHintOff' => __('Off: General, Display Mode, API Credentials, PayPlus Embedded, Express Checkout, Google Pay & Apple Pay, Orders & Transactions, and Logging.', 'payplus-payment-gateway-slim'),
+                        'coreSettingsHintOff' => __('Off: General, Display Mode, API Credentials, PayPlus Embedded, Google Pay & Apple Pay, Orders & Transactions, and Logging.', 'payplus-payment-gateway-slim'),
                     ],
                 ]
             );
@@ -214,7 +211,6 @@ add_action('woocommerce_blocks_loaded', function () {
             $registry->register(new WC_PayPlus_Slim_Blocks());
             $registry->register(new WC_PayPlus_Slim_Google_Pay_Blocks());
             $registry->register(new WC_PayPlus_Slim_Apple_Pay_Blocks());
-            $registry->register(new WC_PayPlus_Slim_Express_Google_Pay_Blocks());
         }
     );
 });

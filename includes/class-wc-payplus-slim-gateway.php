@@ -747,24 +747,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'custom_attributes' => ['min' => '1', 'max' => '36', 'step' => '1'],
                 'class'       => 'payplus-slim-field-embedded',
             ],
-            'express_section' => [
-                'title'       => __('Express Checkout', 'payplus-payment-gateway-slim'),
-                'type'        => 'title',
-                'description' => __('One-click wallet buttons above checkout (WooCommerce express area). Separate from payment-page wallets.', 'payplus-payment-gateway-slim')
-                    . ' <span class="error-express-checkout" style="color:#b32d2e;display:block;margin-top:6px;"></span>'
-                    . ' <span class="loading-express" style="display:none;">'
-                    . esc_html__('Connecting Google Pay…', 'payplus-payment-gateway-slim')
-                    . '</span>',
-            ],
-            'express_enable_google_pay' => [
-                'title'       => __('Google Pay', 'payplus-payment-gateway-slim'),
-                'type'        => 'checkbox',
-                'label'       => __('Enable Google Pay Express Checkout', 'payplus-payment-gateway-slim'),
-                'description' => __('Shows Google Pay in the WooCommerce express checkout area on Classic and Blocks checkout. Enabling registers this domain with PayPlus.', 'payplus-payment-gateway-slim'),
-                'desc_tip'    => true,
-                'default'     => 'no',
-            ],
-
             'wallets_section' => [
                 'title'       => __('Google Pay & Apple Pay', 'payplus-payment-gateway-slim'),
                 'type'        => 'title',
@@ -2688,54 +2670,6 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     public function get_payment_url_meta_key(): string
     {
         return '_payplus_slim_payment_url';
-    }
-
-    /**
-     * Public payload builder for Express Checkout (same shape as payment-page payload).
-     */
-    public function build_payload_for_order(WC_Order $order): array
-    {
-        return $this->build_payload($order);
-    }
-
-    /**
-     * Public API helper for Express Checkout / admin onboarding.
-     *
-     * @param array|string $payload
-     * @return array|WP_Error
-     */
-    public function send_api_request(string $endpoint, $payload, string $log_source = 'payplus-slim')
-    {
-        return $this->api_request($endpoint, $payload, $log_source);
-    }
-
-    public function get_api_base_url(): string
-    {
-        return $this->api_url;
-    }
-
-    public function get_payment_page_uid_value(): string
-    {
-        return (string) $this->payment_page_uid;
-    }
-
-    public function is_sandbox_mode(): bool
-    {
-        return $this->is_sandbox;
-    }
-
-    /**
-     * Persist PayPlus transaction data and mark the order paid (express / one-click).
-     */
-    public function finalize_express_order(WC_Order $order, object $transaction_data, string $trigger = 'express'): void
-    {
-        $this->save_ipn_meta($order, $transaction_data);
-        $order->update_meta_data('_payplus_slim_method', 'google-pay');
-        $order->update_meta_data('_payplus_slim_type', 'Express Checkout');
-        $order->set_payment_method($this->id);
-        $order->set_payment_method_title($this->get_title());
-        $order->save();
-        $this->complete_order($order, $transaction_data, $trigger);
     }
 
     protected function get_default_charge_method(): string
