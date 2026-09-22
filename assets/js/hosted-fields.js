@@ -49,6 +49,7 @@
     var regenerating = false;
     var hostedCheckoutPosted = false;
     var regenAfterInitFail = false;
+    var hostedSubmitInFlight = false;
 
     function log() {
         // eslint-disable-next-line no-console
@@ -91,6 +92,7 @@
     function stopPaymentProcessing() {
         paymentSubmitted = false;
         confirmInFlight = false;
+        hostedSubmitInFlight = false;
         hideProcessingOverlay();
         resetButton();
     }
@@ -492,19 +494,115 @@
         });
     }
 
+    function moreInfoIsOrderId(value) {
+        return value !== null && value !== undefined && /^\d+$/.test(String(value)) && parseInt(value, 10) > 0;
+    }
+
+    function waitAndSubmitHostedPayment(orderId, orderKey) {
+        if (hostedSubmitInFlight) {
+            log('waitAndSubmitHostedPayment: already in flight');
+            return;
+        }
+        hostedSubmitInFlight = true;
+
+        var tries = 0;
+        var maxTries = 40;
+
+        function failReady() {
+            hostedSubmitInFlight = false;
+            showFieldError(isRtl ? 'לא ניתן לאשר את עדכון דף התשלום. נסה/י שוב.' : 'Could not confirm the payment page update. Please try again.');
+            stopPaymentProcessing();
+        }
+
+        function attempt() {
+            $.ajax({
+                type: 'POST',
+                url: getAjaxUrl('payplus_slim_hosted_ready'),
+                dataType: 'json',
+                data: {
+                    nonce: config.confirmNonce,
+                    order_id: orderId || '',
+                    order_key: orderKey || ''
+                }
+            }).done(function (res) {
+                var data = res && res.data ? res.data : {};
+                if (
+                    data.can_submit &&
+                    data.amount_matches &&
+                    moreInfoIsOrderId(data.more_info) &&
+                    moreInfoIsOrderId(data.expected_order_id) &&
+                    parseInt(data.more_info, 10) === parseInt(data.expected_order_id, 10) &&
+                    hf
+                ) {
+                    log('waitAndSubmitHostedPayment: page verified for order #' + data.expected_order_id);
+                    paymentSubmitted = true;
+                    showProcessingOverlay();
+                    hf.SubmitPayment();
+                    hostedSubmitInFlight = false;
+                    return;
+                }
+                tries += 1;
+                if (tries >= maxTries) {
+                    failReady();
+                    return;
+                }
+                setTimeout(attempt, 250);
+            }).fail(function () {
+                tries += 1;
+                if (tries >= maxTries) {
+                    failReady();
+                    return;
+                }
+                setTimeout(attempt, 250);
+            });
+        }
+
+        attempt();
+    }
+
     // ─── SDK events ─────────────────────────────────────────────────────────────
 
     function bindSdkEvents() {
+        function hostedChargeFailed(detail) {
+            var data = detail && detail.data ? detail.data : {};
+            var results = detail && detail.results ? detail.results : {};
+            var msg = data.status_description || data.description || results.description || detail.message || '';
+            if (!msg) {
+                msg = isRtl
+                    ? 'התשלום נדחה. ייתכן שהכרטיס אינו תומך ב-3D Secure.'
+                    : 'Payment was declined. This card may not support 3D Secure.';
+            }
+            showFieldError(msg);
+            stopPaymentProcessing();
+            if (sdkInitialized) {
+                handleRegenerate(true);
+            }
+        }
+
         hf.Upon('pp_submitProcess', function (e) {
             if (e.detail) {
                 showProcessingOverlay();
-            } else if (!paymentSubmitted) {
-                stopPaymentProcessing();
+                return;
             }
+            if (!paymentSubmitted) {
+                stopPaymentProcessing();
+                return;
+            }
+            // Charge attempt ended without a success confirm (e.g. 3DS required
+            // but the card cannot start a challenge). Do not leave the overlay up.
+            window.setTimeout(function () {
+                if (
+                    paymentSubmitted &&
+                    !confirmInFlight &&
+                    !document.querySelector('iframe.hsted-Flds--r-secure3ds-iframe')
+                ) {
+                    hostedChargeFailed({});
+                }
+            }, 1500);
         });
 
         hf.Upon('pp_responseFromServer', function (e) {
-            var detail = e.detail;
+            var detail = e.detail || {};
             log('pp_responseFromServer', detail);
 
             if (detail.errors) {
@@ -520,14 +618,18 @@
                     return;
                 }
 
+                if (errMsg === 'not-authorize-success' || errMsg === 'payment-is-still-in-process') {
+                    log('pp_responseFromServer: payment still in process — ' + errMsg);
+                    return;
+                }
+
                 // block-double-transactions: regenerate the page and re-init
                 if (errMsg === 'block-double-transactions' || errCode === 72) {
                     handleRegenerate();
                     return;
                 }
 
-                showFieldError(errMsg + (errField ? ' (' + errField + ')' : ''));
-                stopPaymentProcessing();
+                hostedChargeFailed(detail);
                 return;
             }
 
@@ -577,7 +679,10 @@
                         stopPaymentProcessing();
                     }
                 });
+                return;
             }
+
+            hostedChargeFailed(detail);
         });
 
         hf.Upon('pp_pageExpired', function () {
@@ -847,10 +952,9 @@
         pendingOrderKey = result.payplus_slim_order_key || '';
 
         var submit = function () {
-            log('checkout_place_order_success: submitting payment for order #' + pendingOrderId);
-            paymentSubmitted = true;
+            log('checkout_place_order_success: waiting for verified hosted page for order #' + pendingOrderId);
             showProcessingOverlay();
-            hf.SubmitPayment();
+            waitAndSubmitHostedPayment(pendingOrderId, pendingOrderKey);
         };
 
         if (mountInProgress && typeof mountInProgress.then === 'function') {

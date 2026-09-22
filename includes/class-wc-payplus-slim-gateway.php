@@ -1289,9 +1289,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             // a frontend cart-update request was delayed or missed.
             $updated = $this->update_hosted_page($order);
             $this->debug_log('process_payment: final update_hosted_page result = ' . ($updated ? 'OK' : 'FAILED'));
-            if (!$updated) {
+            if (!$updated || !$this->hosted_page_is_ready_for_order($order)) {
                 $this->invalidate_hosted_session_page();
-                $this->log_payment('process_payment failed | embedded update_hosted_page returned false', 'error', $order_id);
+                $this->log_payment('process_payment failed | embedded hosted page not verified for this order/amount', 'error', $order_id);
                 wc_add_notice(__('Payment setup failed. Please refresh the page and try again.', 'payplus-payment-gateway-slim'), 'error');
                 return ['result' => 'fail', 'redirect' => ''];
             }
@@ -1966,6 +1966,11 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $session->set('payplus_slim_hosted_full', null);
         $session->set('payplus_slim_hosted_target', null);
         $session->set('payplus_slim_page_request_uid', null);
+        $session->set('payplus_slim_hosted_updated_for_order', 0);
+        $session->set('payplus_slim_hosted_verified_more_info', '');
+        $session->set('payplus_slim_hosted_verified_amount', '');
+        $session->set('payplus_slim_hosted_update_failed', false);
+        $session->set('payplus_slim_hosted_charge_lock', 0);
     }
 
     /**
@@ -2017,6 +2022,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $cached_result = $stored_data;
                 $cached_key    = $key;
                 return $stored_data;
+            }
+
+            // 8.2.5: Place Order has bound the browser to one page. Never
+            // generateLink a replacement the SDK cannot charge.
+            if (absint($session->get('payplus_slim_hosted_charge_lock'))) {
+                if (is_array($stored_data) && !empty($stored_data['page_request_uid'])) {
+                    $this->debug_log('generate_hosted_page LOCKED: reusing bound page, refusing generateLink');
+                    $cached_result = $stored_data;
+                    $cached_key    = $key;
+                    return $stored_data;
+                }
+
+                return new WP_Error(
+                    'hosted_locked',
+                    __('Payment is already in progress.', 'payplus-payment-gateway-slim')
+                );
             }
         }
 
@@ -2299,16 +2320,22 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     {
         $this->set_log_order_context($order->get_id());
         $session = WC()->session;
-        $page_request_uid = $session ? $session->get('payplus_slim_page_request_uid') : '';
-        if (empty($page_request_uid)) {
-            $page_request_uid = $order->get_meta('_payplus_slim_page_request_uid');
-        }
+        $page_request_uid = $session ? (string) $session->get('payplus_slim_page_request_uid') : '';
 
         $this->debug_log('update_hosted_page: order #' . $order->get_id() . ' | active pruid=' . ($page_request_uid ?: 'EMPTY'));
 
         if (empty($page_request_uid)) {
-            $this->debug_log('update_hosted_page: NO pruid in session!');
+            $this->debug_log('update_hosted_page: NO bound session pruid — refusing order-meta fallback');
+            if ($session) {
+                $session->set('payplus_slim_hosted_update_failed', true);
+                $session->set('payplus_slim_hosted_updated_for_order', 0);
+            }
             return false;
+        }
+
+        if ($session) {
+            $session->set('payplus_slim_hosted_charge_lock', $order->get_id());
+            $session->set('payplus_slim_hosted_update_failed', false);
         }
 
         $payload = $this->build_payload($order);
@@ -2325,6 +2352,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if (is_wp_error($response)) {
             $this->debug_log('update_hosted_page FAILED: ' . $response->get_error_message());
+            if ($session) {
+                $session->set('payplus_slim_hosted_update_failed', true);
+                $session->set('payplus_slim_hosted_updated_for_order', 0);
+            }
             $this->invalidate_hosted_session_page();
             return false;
         }
@@ -2334,6 +2365,10 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
 
         if ($status !== 'success') {
             $this->debug_log('update_hosted_page REJECTED: ' . ($body['results']['description'] ?? 'unknown'));
+            if ($session) {
+                $session->set('payplus_slim_hosted_update_failed', true);
+                $session->set('payplus_slim_hosted_updated_for_order', 0);
+            }
             $this->invalidate_hosted_session_page();
             return false;
         }
@@ -2352,9 +2387,103 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             // generating a replacement page between order creation and charge.
             $session->set('payplus_slim_page_request_uid', $page_request_uid);
             $session->set('payplus_slim_hosted_target', 'order_' . $order->get_id());
+            $session->set('payplus_slim_hosted_updated_for_order', $order->get_id());
+            $session->set('payplus_slim_hosted_verified_more_info', (string) ($payload['more_info'] ?? ''));
+            $session->set('payplus_slim_hosted_verified_amount', isset($payload['amount']) ? round((float) $payload['amount'], 2) : '');
+            $session->set('payplus_slim_hosted_update_failed', false);
+            $session->set('payplus_slim_hosted_charge_lock', $order->get_id());
         }
 
         return true;
+    }
+
+    /**
+     * 8.2.5: more_info must be this WooCommerce order id, not a cart hash.
+     */
+    public function more_info_matches_order($more_info, $order_id): bool
+    {
+        if (!is_numeric($more_info) || !is_numeric($order_id)) {
+            return false;
+        }
+
+        $from_more  = absint($more_info);
+        $from_order = absint($order_id);
+
+        return $from_more > 0 && $from_order > 0 && $from_more === $from_order;
+    }
+
+    /**
+     * 8.2.5: do not charge a cart-total page against a different order total.
+     */
+    public function hosted_amount_matches_order($payload_amount, $order): bool
+    {
+        if (!$order instanceof WC_Order) {
+            return false;
+        }
+        if ($payload_amount === null || $payload_amount === '') {
+            return false;
+        }
+
+        $page_amount = round((float) $payload_amount, 2);
+        $order_total = round((float) $order->get_total('edit'), 2);
+        if ($page_amount <= 0 && $order_total <= 0) {
+            return true;
+        }
+
+        return abs($page_amount - $order_total) < 0.02;
+    }
+
+    public function hosted_page_is_ready_for_order(WC_Order $order): bool
+    {
+        $session = WC()->session;
+        if (!$session) {
+            return false;
+        }
+
+        if ($session->get('payplus_slim_hosted_update_failed')) {
+            return false;
+        }
+
+        $order_id = $order->get_id();
+        $verified = absint($session->get('payplus_slim_hosted_updated_for_order'));
+        $more_info = $session->get('payplus_slim_hosted_verified_more_info');
+        $amount    = $session->get('payplus_slim_hosted_verified_amount');
+
+        return $verified === $order_id
+            && $this->more_info_matches_order($more_info, $order_id)
+            && $this->hosted_amount_matches_order($amount, $order);
+    }
+
+    /**
+     * JS polls this after Place Order so SubmitPayment only runs on a page
+     * bound to this order id and amount (8.2.5 wait-and-submit).
+     */
+    public function ajax_hosted_ready(): void
+    {
+        check_ajax_referer('payplus_slim_hosted_confirm', 'nonce');
+
+        $order_id = isset($_POST['order_id']) ? absint(wp_unslash($_POST['order_id'])) : 0;
+        $order    = $order_id ? wc_get_order($order_id) : null;
+        if (!$order instanceof WC_Order || !$this->can_access_order_request($order)) {
+            wp_send_json_success([
+                'can_submit'     => false,
+                'amount_matches' => false,
+            ]);
+        }
+
+        $session   = WC()->session;
+        $more_info = $session ? (string) $session->get('payplus_slim_hosted_verified_more_info') : '';
+        $amount    = $session ? $session->get('payplus_slim_hosted_verified_amount') : '';
+        $ready     = $this->hosted_page_is_ready_for_order($order);
+
+        wp_send_json_success([
+            'can_submit'        => $ready,
+            'more_info'         => $more_info,
+            'expected_order_id' => $order_id,
+            'expected_amount'   => round((float) $order->get_total('edit'), 2),
+            'page_amount'       => $amount,
+            'amount_matches'    => $this->hosted_amount_matches_order($amount, $order),
+        ]);
     }
 
     /**

@@ -296,6 +296,71 @@
         return hostedAmountUpdateQueue;
     }
 
+    function moreInfoIsOrderId(value) {
+        return (
+            value !== null &&
+            value !== undefined &&
+            /^\d+$/.test(String(value)) &&
+            parseInt(value, 10) > 0
+        );
+    }
+
+    function waitAndSubmitHostedPayment(hfInstance, orderId, orderKey) {
+        return new Promise((resolve, reject) => {
+            let tries = 0;
+            const maxTries = 40;
+
+            const attempt = () => {
+                fetch(getAjaxUrl("payplus_slim_hosted_ready"), {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                    body:
+                        "nonce=" +
+                        encodeURIComponent(confirmNonce) +
+                        "&order_id=" +
+                        encodeURIComponent(orderId || "") +
+                        "&order_key=" +
+                        encodeURIComponent(orderKey || ""),
+                })
+                    .then((r) => r.json())
+                    .then((res) => {
+                        const data = res && res.data ? res.data : {};
+                        if (
+                            data.can_submit &&
+                            data.amount_matches &&
+                            moreInfoIsOrderId(data.more_info) &&
+                            moreInfoIsOrderId(data.expected_order_id) &&
+                            parseInt(data.more_info, 10) ===
+                                parseInt(data.expected_order_id, 10) &&
+                            hfInstance
+                        ) {
+                            hfInstance.SubmitPayment();
+                            resolve(true);
+                            return;
+                        }
+                        tries += 1;
+                        if (tries >= maxTries) {
+                            reject(new Error("hosted-not-ready"));
+                            return;
+                        }
+                        window.setTimeout(attempt, 250);
+                    })
+                    .catch(() => {
+                        tries += 1;
+                        if (tries >= maxTries) {
+                            reject(new Error("hosted-not-ready"));
+                            return;
+                        }
+                        window.setTimeout(attempt, 250);
+                    });
+            };
+
+            attempt();
+        });
+    }
+
     function regenerateHostedPage() {
         return fetch(getAjaxUrl("payplus_slim_regenerate_hosted"), {
             method: "POST",
@@ -883,14 +948,41 @@
         const onSdkReady = useCallback((hfInstance) => {
             hfRef.current = hfInstance;
 
+            const hostedChargeFailed = (detail) => {
+                const data = detail && detail.data ? detail.data : {};
+                const results = detail && detail.results ? detail.results : {};
+                const msg =
+                    data.status_description ||
+                    data.description ||
+                    results.description ||
+                    detail.message ||
+                    __(
+                        "Payment was declined. This card may not support 3D Secure.",
+                        "payplus-payment-gateway-slim"
+                    );
+                hostedFieldsNeedsRegen = true;
+                setError(msg);
+                resetEmbeddedCheckout();
+                handleRegenerate();
+            };
+
             hfInstance.Upon("pp_submitProcess", (e) => {
                 if (e.detail) {
                     setIsProcessing(true);
+                    return;
                 }
+                window.setTimeout(() => {
+                    if (
+                        !confirmInFlightRef.current &&
+                        !document.querySelector("iframe.hsted-Flds--r-secure3ds-iframe")
+                    ) {
+                        hostedChargeFailed({});
+                    }
+                }, 1500);
             });
 
             hfInstance.Upon("pp_responseFromServer", (e) => {
-                const detail = e.detail;
+                const detail = e.detail || {};
 
                 if (detail.errors) {
                     const errMsg =
@@ -899,18 +991,19 @@
                         __("Payment error", "payplus-payment-gateway-slim");
                     const errCode = detail.results ? detail.results.error_code : 0;
 
+                    if (
+                        errMsg === "not-authorize-success" ||
+                        errMsg === "payment-is-still-in-process"
+                    ) {
+                        return;
+                    }
+
                     if (errMsg === "block-double-transactions" || errCode === 72) {
                         handleRegenerate();
                         return;
                     }
 
-                    // Mark that the hosted page is in an error state.
-                    // If the user switches payment methods and comes back, the
-                    // component remount will call handleRegenerate() to get
-                    // fresh UUIDs instead of reusing the stale/errored page.
-                    hostedFieldsNeedsRegen = true;
-                    setError(errMsg);
-                    resetEmbeddedCheckout();
+                    hostedChargeFailed(detail);
                     return;
                 }
 
@@ -969,7 +1062,10 @@
                             );
                             resetEmbeddedCheckout();
                         });
+                    return;
                 }
+
+                hostedChargeFailed(detail);
             });
 
             hfInstance.Upon("pp_pageExpired", () => {
@@ -1081,7 +1177,22 @@
                         return true;
                     }
 
-                    hfRef.current.SubmitPayment();
+                    try {
+                        await waitAndSubmitHostedPayment(
+                            hfRef.current,
+                            pendingOrderIdRef.current,
+                            pendingOrderKeyRef.current
+                        );
+                    } catch (e) {
+                        setError(
+                            __(
+                                "Could not confirm the payment page update. Please try again.",
+                                "payplus-payment-gateway-slim"
+                            )
+                        );
+                        hostedFieldsNeedsRegen = true;
+                        handleRegenerate();
+                    }
                     return true;
                 }
 

@@ -175,6 +175,14 @@ add_action('plugins_loaded', function () {
         $gateway->ajax_regenerate_hosted();
     });
 
+    add_action('wc_ajax_payplus_slim_hosted_ready', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
+            wp_send_json_error(['message' => 'Gateway not available'], 500);
+        }
+        $gateway->ajax_hosted_ready();
+    });
+
     add_action('wc_ajax_payplus_slim_get_payment_link', static function () use ($get_primary_gateway): void {
         $gateway = $get_primary_gateway();
         if (!$gateway) {
