@@ -50,6 +50,7 @@
     var hostedCheckoutPosted = false;
     var regenAfterInitFail = false;
     var hostedSubmitInFlight = false;
+    var hostedChargeFailedOnce = false;
 
     function log() {
         // eslint-disable-next-line no-console
@@ -504,6 +505,7 @@
             return;
         }
         hostedSubmitInFlight = true;
+        hostedChargeFailedOnce = false;
 
         var tries = 0;
         var maxTries = 40;
@@ -564,6 +566,10 @@
 
     function bindSdkEvents() {
         function hostedChargeFailed(detail) {
+            if (hostedChargeFailedOnce) {
+                return;
+            }
+            hostedChargeFailedOnce = true;
             var data = detail && detail.data ? detail.data : {};
             var results = detail && detail.results ? detail.results : {};
             var msg = data.status_description || data.description || results.description || detail.message || '';
@@ -581,6 +587,7 @@
 
         hf.Upon('pp_submitProcess', function (e) {
             if (e.detail) {
+                hostedChargeFailedOnce = false;
                 showProcessingOverlay();
                 return;
             }
@@ -592,6 +599,7 @@
             // but the card cannot start a challenge). Do not leave the overlay up.
             window.setTimeout(function () {
                 if (
+                    !hostedChargeFailedOnce &&
                     paymentSubmitted &&
                     !confirmInFlight &&
                     !document.querySelector('iframe.hsted-Flds--r-secure3ds-iframe')
@@ -645,6 +653,7 @@
                     return;
                 }
                 confirmInFlight = true;
+                hostedChargeFailedOnce = true;
 
                 $.ajax({
                     type: 'POST',

@@ -124,8 +124,14 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
             $gateway = $this->get_gateway_instance();
             if ($gateway) {
                 $is_blocks_page = $gateway->is_blocks_checkout_page();
+                $is_store_api   = function_exists('WC') && WC() && WC()->is_rest_api_request();
                 if ($is_blocks_page) {
                     $gateway->prepare_hosted_checkout_context('blocks');
+                    // Full document load (reload mid-3DS, after a declined charge):
+                    // the previous UUID cannot be InitPaymentPage'd again.
+                    if (!$is_store_api) {
+                        $gateway->invalidate_hosted_session_page();
+                    }
                 }
 
                 // Payment method data can also be collected while rendering a

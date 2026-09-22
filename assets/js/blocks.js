@@ -845,6 +845,9 @@
         const pendingOrderIdRef = useRef(null);
         const pendingOrderKeyRef = useRef("");
         const confirmInFlightRef = useRef(false);
+        const hostedChargeFailedRef = useRef(false);
+        const hostedChargeAttemptRef = useRef(0);
+        const hostedRegenInFlightRef = useRef(false);
         const inlinePaymentOpenRef = useRef(false);
         const inlineCartRevisionRef = useRef("");
         const [error, setError] = useState("");
@@ -878,19 +881,31 @@
             } catch (e) {}
         }, []);
 
-        const handleRegenerate = useCallback(() => {
+        const handleRegenerate = useCallback((keepError) => {
+            if (hostedRegenInFlightRef.current) {
+                return;
+            }
+            hostedRegenInFlightRef.current = true;
+            hostedChargeAttemptRef.current += 1;
             resetEmbeddedCheckout();
-            setError(
-                __("Reinitializing payment fields...", "payplus-payment-gateway-slim")
-            );
+            setIsRegenerating(true);
+            if (!keepError) {
+                setError(
+                    __("Reinitializing payment fields...", "payplus-payment-gateway-slim")
+                );
+            }
             regenerateHostedPage().then((res) => {
                 if (res && res.success && res.data) {
                     hostedData = res.data;
                     if (typeof res.data.amount !== "undefined") {
                         updateAmountDisplay(res.data.amount);
                     }
+                    confirmInFlightRef.current = false;
+                    pendingOrderIdRef.current = null;
                     setSdkKey((k) => k + 1);
-                    setError("");
+                    if (!keepError) {
+                        setError("");
+                    }
                 } else {
                     setError(
                         __(
@@ -906,6 +921,9 @@
                         "payplus-payment-gateway-slim"
                     )
                 );
+            }).finally(() => {
+                hostedRegenInFlightRef.current = false;
+                setIsRegenerating(false);
             });
         }, [resetEmbeddedCheckout]);
 
@@ -949,6 +967,10 @@
             hfRef.current = hfInstance;
 
             const hostedChargeFailed = (detail) => {
+                if (hostedChargeFailedRef.current) {
+                    return;
+                }
+                hostedChargeFailedRef.current = true;
                 const data = detail && detail.data ? detail.data : {};
                 const results = detail && detail.results ? detail.results : {};
                 const msg =
@@ -960,19 +982,26 @@
                         "Payment was declined. This card may not support 3D Secure.",
                         "payplus-payment-gateway-slim"
                     );
-                hostedFieldsNeedsRegen = true;
+                hostedFieldsNeedsRegen = false;
                 setError(msg);
                 resetEmbeddedCheckout();
-                handleRegenerate();
+                confirmInFlightRef.current = false;
+                pendingOrderIdRef.current = null;
+                handleRegenerate(true);
             };
 
             hfInstance.Upon("pp_submitProcess", (e) => {
                 if (e.detail) {
+                    hostedChargeAttemptRef.current += 1;
+                    hostedChargeFailedRef.current = false;
                     setIsProcessing(true);
                     return;
                 }
+                const attempt = hostedChargeAttemptRef.current;
                 window.setTimeout(() => {
                     if (
+                        hostedChargeAttemptRef.current === attempt &&
+                        !hostedChargeFailedRef.current &&
                         !confirmInFlightRef.current &&
                         !document.querySelector("iframe.hsted-Flds--r-secure3ds-iframe")
                     ) {
@@ -1015,6 +1044,7 @@
                         return;
                     }
                     confirmInFlightRef.current = true;
+                    hostedChargeFailedRef.current = true;
 
                     fetch(getAjaxUrl("payplus_slim_confirm_hosted"), {
                         method: "POST",
