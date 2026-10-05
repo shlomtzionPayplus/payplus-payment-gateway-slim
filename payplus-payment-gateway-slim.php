@@ -200,6 +200,15 @@ add_action('plugins_loaded', function () {
         wp_send_json_error(['message' => 'PayPlus Slim gateway not available'], 500);
     });
 
+    // AJAX: admin charges (captures) a J5 authorization from the order screen.
+    add_action('wp_ajax_payplus_slim_capture_authorization', static function () use ($get_primary_gateway): void {
+        $gateway = $get_primary_gateway();
+        if (!$gateway) {
+            wp_send_json_error(['message' => 'PayPlus Slim gateway not available'], 500);
+        }
+        $gateway->ajax_capture_authorization();
+    });
+
 }, 20);
 
 add_action('woocommerce_blocks_loaded', function () {

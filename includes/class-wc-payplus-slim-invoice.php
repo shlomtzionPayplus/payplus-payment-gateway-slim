@@ -264,7 +264,9 @@ class WC_PayPlus_Slim_Invoice
             return $missing;
         }
 
-        $parsed = self::request_doc($credentials, $order);
+        // The docs list ignores transaction and payment-page filters. Ask PayPlus
+        // for this order's own transaction; its answer names the document.
+        $parsed = self::request_doc_for_transaction($credentials, $order);
         if ($parsed === null || $parsed['original_url'] === '') {
             return $missing;
         }
@@ -356,24 +358,6 @@ class WC_PayPlus_Slim_Invoice
         return '';
     }
 
-    public static function get_payment_page_uid(WC_Order $order): string
-    {
-        $stored = trim((string) $order->get_meta(self::META_PAYMENT_PAGE_UID));
-        if ($stored !== '') {
-            return $stored;
-        }
-
-        $payload = json_decode((string) $order->get_meta('_payplus_slim_payload'), true);
-        if (is_array($payload) && !empty($payload['payment_page_uid'])) {
-            return trim((string) $payload['payment_page_uid']);
-        }
-
-        $settings = self::get_settings();
-        $sandbox  = ($settings['api_test_mode'] ?? 'no') === 'yes';
-
-        return trim((string) ($sandbox ? ($settings['dev_payment_page_id'] ?? '') : ($settings['payment_page_id'] ?? '')));
-    }
-
     public static function get_cached_original_url(WC_Order $order): string
     {
         return (string) $order->get_meta(self::META_ORIGINAL_URL);
@@ -393,7 +377,8 @@ class WC_PayPlus_Slim_Invoice
     {
         $txn = self::get_transaction_uuid($order);
 
-        return $txn !== '' ? 'txn:' . $txn : '';
+        // v3 looks the document up from this transaction, so older cached links are checked again.
+        return $txn !== '' ? 'v3|order:' . $order->get_id() . '|txn:' . $txn : '';
     }
 
     private static function cache_key_matches(WC_Order $order): bool
@@ -427,311 +412,128 @@ class WC_PayPlus_Slim_Invoice
     }
 
     /**
+     * The document for the transaction stored on this order.
+     *
+     * PayPlus's document list ignores transaction_uid and payment_page_uid, and
+     * the document itself carries neither. Asking for this transaction returns
+     * the document PayPlus issued for it, for any payment method. It is accepted
+     * only when that answer is the same transaction, the same order number
+     * (more_info) and the same amount.
+     *
      * @param array{api_key: string, secret_key: string, api_url: string} $credentials
      * @return array{original_url: string, copy_url: string}|null
      */
-    private static function request_doc(array $credentials, WC_Order $order): ?array
+    private static function request_doc_for_transaction(array $credentials, WC_Order $order): ?array
     {
-        $query = self::build_list_query($order);
-        if ($query === []) {
+        $transaction_uid = self::get_transaction_uuid($order);
+        if ($transaction_uid === '') {
             return null;
         }
 
-        $url = $credentials['api_url'] . 'books/docs/list?' . http_build_query(
-            $query,
-            '',
-            '&',
-            PHP_QUERY_RFC3986
-        );
-
-        $response = wp_remote_get(
-            $url,
+        $response = wp_remote_post(
+            $credentials['api_url'] . 'PaymentPages/ipn',
             [
-                'timeout' => 15,
+                'timeout' => 20,
                 'headers' => [
-                    'accept'     => 'application/json',
-                    'api-key'    => $credentials['api_key'],
-                    'secret-key' => $credentials['secret_key'],
+                    'Content-Type'  => 'application/json',
+                    'Authorization' => wp_json_encode([
+                        'api_key'    => $credentials['api_key'],
+                        'secret_key' => $credentials['secret_key'],
+                    ]),
                 ],
+                'body'    => wp_json_encode([
+                    'transaction_uid'      => $transaction_uid,
+                    'related_transaction'  => true,
+                ]),
             ]
         );
-
         if (is_wp_error($response)) {
             return null;
         }
 
         $decoded = json_decode((string) wp_remote_retrieve_body($response), true);
-        if (!is_array($decoded)) {
+        $data    = (is_array($decoded) && isset($decoded['data']) && is_array($decoded['data'])) ? $decoded['data'] : [];
+        if (($decoded['results']['status'] ?? '') !== 'success' || $data === []) {
             return null;
         }
 
-        $doc = self::pick_matching_doc($decoded, self::get_transaction_uuid($order));
-        if (!is_array($doc)) {
+        if ((string) ($data['transaction_uid'] ?? '') !== $transaction_uid) {
+            return null;
+        }
+        if ((string) ($data['more_info'] ?? '') !== (string) $order->get_id()) {
             return null;
         }
 
-        $original = self::first_non_empty($doc, [
-            'original_doc',
-            'original_doc_download',
-            'originalDocAddress',
-            'original_doc_url',
-            'original_url',
-            'doc_original_url',
-            'doc_url',
-            'url',
-        ]);
-        $copy     = self::first_non_empty($doc, [
-            'true_copy_doc',
-            'true_copy_doc_download',
-            'copyDocAddress',
-            'copy_doc_url',
-            'copy_url',
-            'copy_doc',
-            'doc_copy_url',
-        ]);
+        $expected = round((float) $order->get_total(), 2);
+        $captured = $order->get_meta('_payplus_slim_captured_amount');
+        if ($captured !== '' && is_numeric($captured)) {
+            $expected = round((float) $captured, 2);
+        }
+        if (!isset($data['amount']) || abs((float) $data['amount'] - $expected) > 0.01) {
+            return null;
+        }
 
+        $currency = strtoupper((string) ($data['currency'] ?? ''));
+        if ($currency !== '' && $currency !== strtoupper($order->get_currency())) {
+            return null;
+        }
+
+        // Present only on some answers. When PayPlus sends either page id, it
+        // must be the page this order was paid on.
+        $page_request_uid = (string) ($data['page_request_uid'] ?? '');
+        if ($page_request_uid !== '' && !self::page_request_uid_belongs_to_order($order, $page_request_uid)) {
+            return null;
+        }
+        // The document answer often has neither page id. The transaction UID
+        // already identifies the payment; a page id is checked only when both
+        // sides have one, and only against the page stored on this order.
+        $payment_page_uid = (string) ($data['payment_page_uid'] ?? '');
+        $order_page_uid   = self::stored_payment_page_uid($order);
+        if ($payment_page_uid !== '' && $order_page_uid !== '' && !self::same_secret($order_page_uid, $payment_page_uid)) {
+            return null;
+        }
+
+        $original = trim((string) ($data['invoice_original_url'] ?? ''));
         if ($original === '') {
             return null;
         }
 
         return [
             'original_url' => $original,
-            'copy_url'     => $copy,
+            'copy_url'     => trim((string) ($data['invoice_copy_url'] ?? '')),
         ];
     }
 
-    /**
-     * @return array<string, scalar>
-     */
-    private static function build_list_query(WC_Order $order): array
+    private static function page_request_uid_belongs_to_order(WC_Order $order, string $page_request_uid): bool
     {
-        $txn = self::get_transaction_uuid($order);
-        if ($txn === '') {
-            return [];
-        }
-
-        return [
-            'take'              => 1,
-            'transaction_uuid'  => $txn,
-        ];
-    }
-
-    /**
-     * @param array<string, mixed>|list<mixed> $body
-     */
-    private static function pick_matching_doc(array $body, string $transaction_uuid): ?array
-    {
-        if ($transaction_uuid === '') {
-            return null;
-        }
-
-        $docs = self::extract_docs($body);
-        if ($docs === []) {
-            $single = self::extract_first_doc($body);
-            $docs   = $single !== null ? [$single] : [];
-        }
-        if ($docs === []) {
-            return null;
-        }
-
-        foreach ($docs as $doc) {
-            if (self::doc_has_value($doc, $transaction_uuid, [
-                'transaction_uuid',
-                'transaction_uid',
-                'transactionUID',
-                'uid',
-            ])) {
-                return $doc;
-            }
-        }
-
-        return $docs[0];
-    }
-
-    /**
-     * @param array<string, mixed>|list<mixed> $body
-     * @return list<array<string, mixed>>
-     */
-    private static function extract_docs(array $body): array
-    {
-        $candidates = [
-            ['details', 'items'],
-            ['data', 'details', 'items'],
-            ['docs'],
-            ['documents'],
-            ['items'],
-            ['results', 'docs'],
-            ['results', 'documents'],
-            ['results', 'items'],
-            ['data', 'docs'],
-            ['data', 'documents'],
-            ['data', 'items'],
-        ];
-
-        foreach ($candidates as $path) {
-            $value = self::path_value($body, $path);
-            $docs  = self::as_doc_list($value);
-            if ($docs !== []) {
-                return $docs;
-            }
-        }
-
-        if (self::is_list($body)) {
-            return self::as_doc_list($body);
-        }
-
-        if (isset($body['results']) && self::is_list($body['results'])) {
-            return self::as_doc_list($body['results']);
-        }
-
-        if (isset($body['data']) && self::is_list($body['data'])) {
-            return self::as_doc_list($body['data']);
-        }
-
-        return [];
-    }
-
-    /**
-     * @param mixed $value
-     * @return list<array<string, mixed>>
-     */
-    private static function as_doc_list($value): array
-    {
-        if (!is_array($value) || $value === []) {
-            return [];
-        }
-
-        if (!self::is_list($value)) {
-            return self::looks_like_doc($value) ? [$value] : [];
-        }
-
-        $docs = [];
-        foreach ($value as $item) {
-            if (is_array($item)) {
-                $docs[] = $item;
-            }
-        }
-
-        return $docs;
-    }
-
-    /**
-     * @param array<string, mixed> $doc
-     * @param list<string>         $keys
-     */
-    private static function doc_has_value(array $doc, string $expected, array $keys): bool
-    {
-        $expected = strtolower($expected);
-        if (strtolower(self::first_non_empty($doc, $keys)) === $expected) {
+        $history = $order->get_meta('_payplus_slim_pruid_history');
+        if (is_array($history) && in_array($page_request_uid, $history, true)) {
             return true;
         }
 
-        if (isset($doc['transaction']) && is_array($doc['transaction'])) {
-            return strtolower(self::first_non_empty($doc['transaction'], $keys)) === $expected;
-        }
+        $current = (string) $order->get_meta('_payplus_slim_page_request_uid');
 
-        return false;
+        return $current !== '' && self::same_secret($current, $page_request_uid);
     }
 
-    /**
-     * @param array<string, mixed>|list<mixed> $body
-     * @return array<string, mixed>|null
-     */
-    private static function extract_first_doc(array $body): ?array
+    private static function stored_payment_page_uid(WC_Order $order): string
     {
-        $candidates = [
-            ['details', 'items'],
-            ['data', 'details', 'items'],
-            ['docs'],
-            ['documents'],
-            ['items'],
-            ['results', 'docs'],
-            ['results', 'documents'],
-            ['results', 'items'],
-            ['data', 'docs'],
-            ['data', 'documents'],
-            ['data', 'items'],
-        ];
-
-        foreach ($candidates as $path) {
-            $value = self::path_value($body, $path);
-            $doc   = self::first_array_item($value);
-            if ($doc !== null) {
-                return $doc;
-            }
+        $stored = trim((string) $order->get_meta(self::META_PAYMENT_PAGE_UID));
+        if ($stored !== '') {
+            return $stored;
         }
 
-        if (self::is_list($body)) {
-            $doc = self::first_array_item($body);
-            if ($doc !== null) {
-                return $doc;
-            }
+        $payload = json_decode((string) $order->get_meta('_payplus_slim_payload'), true);
+        if (is_array($payload) && !empty($payload['payment_page_uid'])) {
+            return trim((string) $payload['payment_page_uid']);
         }
 
-        if (isset($body['results']) && self::is_list($body['results'])) {
-            $doc = self::first_array_item($body['results']);
-            if ($doc !== null) {
-                return $doc;
-            }
-        }
-
-        if (isset($body['data']) && self::is_list($body['data'])) {
-            $doc = self::first_array_item($body['data']);
-            if ($doc !== null) {
-                return $doc;
-            }
-        }
-
-        if (isset($body['doc']) && is_array($body['doc']) && !self::is_list($body['doc'])) {
-            return $body['doc'];
-        }
-
-        if (self::looks_like_doc($body)) {
-            return $body;
-        }
-
-        return null;
+        return '';
     }
 
-    /**
-     * @param array<string, mixed> $source
-     * @param list<string>         $path
-     * @return mixed
-     */
-    private static function path_value(array $source, array $path)
+    private static function same_secret(string $known, string $given): bool
     {
-        $current = $source;
-        foreach ($path as $key) {
-            if (!is_array($current) || !array_key_exists($key, $current)) {
-                return null;
-            }
-            $current = $current[$key];
-        }
-
-        return $current;
-    }
-
-    /**
-     * @param mixed $value
-     * @return array<string, mixed>|null
-     */
-    private static function first_array_item($value): ?array
-    {
-        if (!is_array($value) || $value === []) {
-            return null;
-        }
-
-        if (!self::is_list($value)) {
-            return self::looks_like_doc($value) ? $value : null;
-        }
-
-        foreach ($value as $item) {
-            if (is_array($item)) {
-                return $item;
-            }
-        }
-
-        return null;
+        return strlen($known) === strlen($given) && hash_equals($known, $given);
     }
 
     /**
@@ -751,50 +553,6 @@ class WC_PayPlus_Slim_Invoice
         }
 
         return '';
-    }
-
-    /**
-     * @param array<mixed> $value
-     */
-    private static function is_list(array $value): bool
-    {
-        if (function_exists('array_is_list')) {
-            return array_is_list($value);
-        }
-
-        $i = 0;
-        foreach ($value as $key => $_) {
-            if ($key !== $i) {
-                return false;
-            }
-            $i++;
-        }
-
-        return true;
-    }
-
-    /**
-     * @param array<string, mixed> $value
-     */
-    private static function looks_like_doc(array $value): bool
-    {
-        $keys = [
-            'original_doc',
-            'original_doc_download',
-            'originalDocAddress',
-            'original_doc_url',
-            'original_url',
-            'doc_url',
-            'url',
-            'true_copy_doc',
-        ];
-        foreach ($keys as $key) {
-            if (!empty($value[$key])) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static function is_payplus_slim_order(WC_Order $order): bool

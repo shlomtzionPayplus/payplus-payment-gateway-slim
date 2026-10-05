@@ -51,6 +51,52 @@ class WC_PayPlus_Slim_Admin_Order
             [],
             PAYPLUS_SLIM_VERSION
         );
+
+        wp_enqueue_script(
+            'payplus-slim-admin-order',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/admin-order.min.js',
+            [],
+            PAYPLUS_SLIM_VERSION,
+            true
+        );
+        wp_localize_script('payplus-slim-admin-order', 'payplusSlimAdminOrder', [
+            'ajaxUrl' => admin_url('admin-ajax.php'),
+            'nonce'   => wp_create_nonce('payplus_slim_capture'),
+            'i18n'    => [
+                /* translators: %s: amount to charge */
+                'confirm' => __('Charge %s on PayPlus for this order?', 'payplus-payment-gateway-slim'),
+                'working' => __('Charging…', 'payplus-payment-gateway-slim'),
+                'failed'  => __('The charge failed.', 'payplus-payment-gateway-slim'),
+            ],
+        ]);
+    }
+
+    private static function render_capture_box(WC_Order $order): void
+    {
+        $gateways = function_exists('WC') && WC()->payment_gateways() ? WC()->payment_gateways()->payment_gateways() : [];
+        $gateway  = $gateways['payplus-slim'] ?? null;
+        if (!$gateway instanceof WC_PayPlus_Slim_Gateway || !$gateway->can_capture_authorization($order)) {
+            return;
+        }
+
+        $total = wc_format_decimal($order->get_total(), wc_get_price_decimals());
+
+        echo '<div class="payplus-slim-capture" data-order-id="' . esc_attr((string) $order->get_id()) . '">';
+        echo '<p class="payplus-slim-capture__title"><strong>'
+            . esc_html__('Charge this authorization (J5)', 'payplus-payment-gateway-slim')
+            . '</strong></p>';
+        echo '<label class="screen-reader-text" for="payplus-slim-capture-amount">'
+            . esc_html__('Amount to charge', 'payplus-payment-gateway-slim')
+            . '</label>';
+        echo '<div class="payplus-slim-capture__row">';
+        echo '<input type="number" id="payplus-slim-capture-amount" class="payplus-slim-capture__amount" step="0.01" min="0.01"'
+            . ' max="' . esc_attr($total) . '" value="' . esc_attr($total) . '" />';
+        echo '<button type="button" class="button button-primary payplus-slim-capture__button">'
+            . esc_html__('Charge', 'payplus-payment-gateway-slim')
+            . '</button>';
+        echo '</div>';
+        echo '<p class="payplus-slim-capture__notice" role="status" aria-live="polite"></p>';
+        echo '</div>';
     }
 
     /**
@@ -87,11 +133,13 @@ class WC_PayPlus_Slim_Admin_Order
 
         echo '<div class="payplus-slim-order-box">';
 
+        self::render_capture_box($order);
+
         if (class_exists('WC_PayPlus_Slim_Invoice')) {
             WC_PayPlus_Slim_Invoice::render_single_order_button($order);
         }
 
-        self::render_completion_badge($trigger);
+        self::render_completion_badge($order, $trigger);
 
         if ($method !== '') {
             echo '<p class="payplus-slim-order-method"><strong>'
@@ -169,12 +217,23 @@ class WC_PayPlus_Slim_Admin_Order
             || $order->get_meta(self::META_PAYLOAD) !== '';
     }
 
-    private static function render_completion_badge(string $trigger): void
+    private static function render_completion_badge(WC_Order $order, string $trigger): void
     {
+        $type = strtolower((string) $order->get_meta('_payplus_slim_type'));
+        if ($trigger !== '' && in_array($type, ['approval', 'check'], true)) {
+            echo '<p class="payplus-slim-order-trigger payplus-slim-order-trigger--approval"><strong>'
+                . esc_html__('Status', 'payplus-payment-gateway-slim')
+                . ':</strong> '
+                . esc_html__('Approved, not paid', 'payplus-payment-gateway-slim')
+                . '</p>';
+            return;
+        }
+
         $labels = [
             'return'         => __('Paid via customer return / payment process', 'payplus-payment-gateway-slim'),
             'callback'       => __('Paid via PayPlus server callback', 'payplus-payment-gateway-slim'),
             'hosted_confirm' => __('Paid via hosted fields confirmation', 'payplus-payment-gateway-slim'),
+            'admin_capture'  => __('Paid by charging the authorization (J5) from the order screen', 'payplus-payment-gateway-slim'),
         ];
 
         if ($trigger === '' || !isset($labels[$trigger])) {
@@ -199,15 +258,31 @@ class WC_PayPlus_Slim_Admin_Order
     private static function render_transaction_summary(WC_Order $order, array $response): void
     {
         $transactions = [];
+        $related      = isset($response['related_transactions']) && is_array($response['related_transactions'])
+            ? $response['related_transactions']
+            : [];
 
-        if (!empty($response['related_transactions']) && is_array($response['related_transactions'])) {
-            foreach ($response['related_transactions'] as $transaction) {
+        if ($related !== [] && array_values($related) === $related) {
+            // Split payment: the related list is the payment itself.
+            foreach ($related as $transaction) {
                 if (is_array($transaction)) {
                     $transactions[] = $transaction;
                 }
             }
         } else {
+            // Charge of an authorization: the charge first, then its parent approval.
+            unset($response['related_transactions']);
             $transactions[] = $response;
+            foreach ($related as $group) {
+                if (!is_array($group)) {
+                    continue;
+                }
+                foreach ($group as $transaction) {
+                    if (is_array($transaction)) {
+                        $transactions[] = $transaction;
+                    }
+                }
+            }
         }
 
         foreach ($transactions as $index => $transaction) {

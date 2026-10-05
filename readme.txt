@@ -114,6 +114,9 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 * Security: a PayPlus payment can only confirm the order it was made for. Return URLs and hosted-fields confirmations can no longer point an order at another order's payment page, and a payment check is rejected unless its order number, amount, and currency match.
 * Security: callback data is read only from the signed request body.
 * Support PayPlus payment pages set to return by POST.
+* Order status settings: new "Payment Completed" option (on by default) that runs payment_complete() on every successful charge regardless of status; Successful Order Status accepts Default Woo or any WooCommerce status; new Failure Order Status. Authorization orders are always On Hold.
+* Invoice+: the document is looked up from the transaction stored on the order and is shown only when PayPlus reports that same transaction, the same order number, and the same amount. A payment-page id is checked only when the answer includes one. Card or payment-method details are not used, so another store sharing these credentials cannot attach its document.
+* Charge J5 authorizations from the order screen (full or lower amount); the order then follows the Payment Completed and Successful Order Status settings, never stays On Hold or Pending once charged, and shows the charge as PayPlus reports it. Uncharged authorizations show "Approved, not paid".
 * The order's payment method follows the method actually used on the PayPlus page.
 * Checkout scripts no longer load payment gateways on non-checkout pages.
 * Document external services and the PayPlus Hosted Fields SDK source.

@@ -517,35 +517,5 @@
             "#woocommerce_payplus-slim_display_mode, #woocommerce_payplus-slim_api_test_mode, #woocommerce_payplus-slim_enable_google_pay_button, #woocommerce_payplus-slim_enable_apple_pay_button, #woocommerce_payplus-slim_paying_vat, #woocommerce_payplus-slim_fallback_vat_enabled",
             syncVisibility
         );
-
-        // Remember Charge's Successful Order Status so Auth's On Hold default
-        // can be reverted when switching back.
-        var $status = $("#woocommerce_payplus-slim_successful_order_status");
-        var $type = $("#woocommerce_payplus-slim_transaction_type");
-        var lastChargeSuccessfulStatus = "processing";
-
-        if ($status.length && $type.length) {
-            if (String($type.val()) !== "2") {
-                lastChargeSuccessfulStatus = $status.val() || "processing";
-            }
-
-            $status.on("change", function () {
-                if (String($type.val()) !== "2") {
-                    lastChargeSuccessfulStatus = $(this).val() || "processing";
-                }
-            });
-
-            $type.on("change", function () {
-                if (!$status.length) {
-                    return;
-                }
-                if (String($(this).val()) === "2") {
-                    lastChargeSuccessfulStatus = $status.val() || "processing";
-                    $status.val("on-hold");
-                } else {
-                    $status.val(lastChargeSuccessfulStatus);
-                }
-            });
-        }
     });
 })(jQuery);

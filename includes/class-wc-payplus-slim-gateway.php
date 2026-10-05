@@ -10,6 +10,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private int $charge_method;
     private string $api_url;
     private string $successful_status;
+    private string $failure_status;
+    private bool $fire_payment_complete;
     private bool $logging_enabled;
     private string $display_mode;
     private int $iframe_height;
@@ -48,7 +50,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->secret_key       = $this->is_sandbox ? $this->get_option('dev_secret_key') : $this->get_option('secret_key');
         $this->payment_page_uid = $this->is_sandbox ? $this->get_option('dev_payment_page_id') : $this->get_option('payment_page_id');
         $this->charge_method     = (int) $this->get_option('transaction_type', '1');
-        $this->successful_status = $this->get_option('successful_order_status', 'processing');
+        if ($this->is_primary_gateway()) {
+            $this->maybe_migrate_status_settings();
+        }
+        $this->successful_status = $this->normalize_order_status_setting($this->get_option('successful_order_status', 'processing'));
+        $this->failure_status    = $this->normalize_order_status_setting($this->get_option('failure_order_status', 'default-woo'));
+        $this->fire_payment_complete = $this->get_option('fire_completed', 'yes') === 'yes';
         $this->logging_enabled   = $this->get_option('logging') === 'yes';
         $this->display_mode     = $this->get_configured_display_mode();
         $this->iframe_height    = (int) $this->get_option('iframe_height', 600);
@@ -822,7 +829,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'transaction_type' => [
                 'title'       => __('Transaction Type', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Charge captures immediately and always runs WooCommerce payment_complete() first. Authorization (J5) reserves funds and sets the order to On Hold without payment_complete(). Capture from WooCommerce is not available in Slim — complete capture in the PayPlus dashboard if needed.', 'payplus-payment-gateway-slim'),
+                'description' => __('Charge captures immediately; Payment Completed and Successful Order Status apply. Authorization (J5) reserves funds and sets the order to On Hold without payment_complete(). Capture from WooCommerce is not available in Slim — complete capture in the PayPlus dashboard if needed.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'class'       => 'payplus-slim-field-transaction-type',
                 'options'     => [
@@ -842,14 +849,26 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'successful_order_status' => [
                 'title'       => __('Successful Order Status', 'payplus-payment-gateway-slim'),
                 'type'        => 'select',
-                'description' => __('Charge: applied after payment_complete() (Processing leaves WooCommerce’s default). Authorization: never calls payment_complete(); uses this status directly (defaults to On Hold when you switch to Authorization, but you can change it).', 'payplus-payment-gateway-slim'),
+                'description' => __('Status set after a successful charge (after Payment Completed, when enabled). Default Woo keeps the status WooCommerce sets. Authorization (J5) orders are always set to On Hold.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
-                'options'     => [
-                    'processing' => __('Processing', 'payplus-payment-gateway-slim'),
-                    'completed'  => __('Completed', 'payplus-payment-gateway-slim'),
-                    'on-hold'    => __('On Hold', 'payplus-payment-gateway-slim'),
-                ],
-                'default' => 'processing',
+                'options'     => $this->get_order_status_setting_options(),
+                'default'     => 'processing',
+            ],
+            'fire_completed' => [
+                'title'       => __('Payment Completed', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Fire Payment Completed On Successful Charge', 'payplus-payment-gateway-slim'),
+                'description' => __('Runs WooCommerce payment_complete() once for every successful charge (paid date, stock, emails, and the woocommerce_payment_complete hook used by other plugins). Works with any Successful Order Status.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'yes',
+            ],
+            'failure_order_status' => [
+                'title'       => __('Failure Order Status', 'payplus-payment-gateway-slim'),
+                'type'        => 'select',
+                'description' => __('Status set when PayPlus reports a declined or failed transaction for the order. Default Woo leaves the order unchanged so the customer can try again.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'options'     => $this->get_order_status_setting_options(),
+                'default'     => 'default-woo',
             ],
             'paying_vat' => [
                 'title'       => __('Pass VAT Data', 'payplus-payment-gateway-slim'),
@@ -1481,7 +1500,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_send_json_error(null, 403);
         }
 
-        $completed = in_array($order->get_status(), ['processing', 'completed', 'on-hold'], true);
+        // Any Successful Order Status (including custom ones) counts once completion ran.
+        $completed = $this->order_is_finalized($order);
         wp_send_json_success(['completed' => $completed]);
     }
 
@@ -1805,12 +1825,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         } else {
             $this->log_callback(
                 sprintf(
-                    'Callback ignored: received non-success payment response (status_code=%1$s)',
+                    'Callback received non-success payment response (status_code=%1$s)',
                     $status_code ?: 'empty'
                 ),
                 'warning',
                 $order_id
             );
+            if ($status_code !== '' && $this->more_info_matches_order($flat['more_info'], $order_id)) {
+                $this->apply_failure_status(
+                    $order,
+                    /* translators: %s: PayPlus status code */
+                    sprintf(__('PayPlus reported a failed transaction (status %s).', 'payplus-payment-gateway-slim'), $status_code)
+                );
+            }
         }
 
         $order = wc_get_order($order_id);
@@ -3342,6 +3369,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $this->log_to_source($log_source, 'IPN rejected: ' . $error, 'error', $order_id);
         $order->add_order_note(__('PayPlus IPN rejected: ', 'payplus-payment-gateway-slim') . $error);
         $order->save();
+
+        // PayPlus found this order's transaction and it failed (not "page not found").
+        if (
+            isset($body->data->status_code)
+            && (string) $body->data->status_code !== '000'
+            && $this->more_info_matches_order($body->data->more_info ?? '', $order_id)
+        ) {
+            $this->apply_failure_status(
+                $order,
+                /* translators: %s: PayPlus status description */
+                sprintf(__('PayPlus reported a failed transaction: %s', 'payplus-payment-gateway-slim'), sanitize_text_field((string) ($body->data->status_description ?? $error)))
+            );
+        }
         $this->log_to_source(
             $log_source,
             sprintf('IPN verification rejected | status_after=%s', $order->get_status()),
@@ -3388,6 +3428,69 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     }
 
     /**
+     * Before 1.2.1 choosing Authorization switched Successful Order Status to
+     * On Hold. Authorizations are now always On Hold and that setting applies
+     * to charges and captures, so restore the default once.
+     */
+    private function maybe_migrate_status_settings(): void
+    {
+        if (get_option('payplus_slim_status_settings_migrated') === '1') {
+            return;
+        }
+
+        if (
+            ($this->settings['transaction_type'] ?? '1') === '2'
+            && ($this->settings['successful_order_status'] ?? '') === 'on-hold'
+        ) {
+            $this->settings['successful_order_status'] = 'processing';
+            update_option($this->get_option_key(), $this->settings, 'yes');
+        }
+
+        update_option('payplus_slim_status_settings_migrated', '1', true);
+    }
+
+    /**
+     * "Default Woo" plus every registered WooCommerce status, keyed without the
+     * wc- prefix so earlier saved values (processing / completed / on-hold) stay valid.
+     *
+     * @return array<string, string>
+     */
+    private function get_order_status_setting_options(): array
+    {
+        $options = ['default-woo' => __('Default Woo', 'payplus-payment-gateway-slim')];
+        foreach (wc_get_order_statuses() as $status => $label) {
+            $options[$this->normalize_order_status_setting($status)] = $label;
+        }
+
+        return $options;
+    }
+
+    private function normalize_order_status_setting(string $status): string
+    {
+        $status = sanitize_key($status);
+        if ($status === '' || $status === 'default-woo') {
+            return 'default-woo';
+        }
+
+        return strpos($status, 'wc-') === 0 ? substr($status, 3) : $status;
+    }
+
+    /**
+     * Failure Order Status for a transaction PayPlus reported as declined/failed.
+     */
+    private function apply_failure_status(WC_Order $order, string $reason): void
+    {
+        if ($this->failure_status === 'default-woo' || $this->order_is_finalized($order)) {
+            return;
+        }
+        if (!$order->has_status(['pending', 'failed', 'on-hold']) || $order->has_status($this->failure_status)) {
+            return;
+        }
+
+        $order->update_status($this->failure_status, $reason);
+    }
+
+    /**
      * The PayPlus page can be paid with a different method than the one chosen
      * at checkout (e.g. opened as Google Pay, paid by card).
      */
@@ -3419,6 +3522,231 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $gateways[$target]->get_title()
             )
         );
+    }
+
+    /**
+     * Settings rules for a successful charge (checkout or admin J5 capture).
+     * Payment Completed and Successful Order Status are independent.
+     */
+    private function apply_successful_charge(WC_Order $order, string $txn_id, string $note, bool $is_capture = false): void
+    {
+        if ($this->fire_payment_complete) {
+            $order->payment_complete($txn_id);
+        }
+
+        if ($txn_id !== '' && $order->get_transaction_id() !== $txn_id) {
+            $order->set_transaction_id($txn_id);
+        }
+
+        $order->add_order_note($note);
+
+        $target_status = $this->successful_status;
+        $paid_default  = $order->needs_processing() ? 'processing' : 'completed';
+        if ($target_status === 'default-woo' && !$this->fire_payment_complete) {
+            // Nothing else marks the order paid: use the status payment_complete() would set.
+            $target_status = $paid_default;
+        }
+        // A captured authorization is already On Hold; an unpaid status would undo the charge.
+        if ($is_capture && in_array($target_status, ['on-hold', 'pending', 'failed', 'cancelled'], true)) {
+            $target_status = $paid_default;
+        }
+
+        if ($target_status !== 'default-woo' && !$order->has_status($target_status)) {
+            $order->update_status($target_status, $note);
+        }
+    }
+
+    /**
+     * A J5 authorization that has not been captured yet.
+     */
+    public function can_capture_authorization(WC_Order $order): bool
+    {
+        return $this->is_payplus_slim_order($order)
+            && in_array(strtolower((string) $order->get_meta('_payplus_slim_type')), ['approval', 'check'], true)
+            && (string) $order->get_meta('_payplus_slim_transaction_uid') !== ''
+            && (string) $order->get_meta('_payplus_slim_captured_amount') === ''
+            && !$order->has_status(['cancelled', 'refunded', 'failed', 'trash']);
+    }
+
+    /**
+     * Admin: charge (capture) a J5 authorization on PayPlus, then apply the
+     * Successful Order Status / Payment Completed rules.
+     */
+    public function ajax_capture_authorization(): void
+    {
+        check_ajax_referer('payplus_slim_capture', 'nonce');
+
+        if (!current_user_can('edit_shop_orders')) {
+            wp_send_json_error(['message' => __('You do not have permission to edit orders.', 'payplus-payment-gateway-slim')], 403);
+        }
+
+        $order_id = isset($_POST['order_id']) ? absint(wp_unslash($_POST['order_id'])) : 0;
+        $order    = $order_id ? wc_get_order($order_id) : null;
+        if (!$order instanceof WC_Order || !$this->can_capture_authorization($order)) {
+            wp_send_json_error(['message' => __('This order has no PayPlus authorization to charge.', 'payplus-payment-gateway-slim')], 400);
+        }
+
+        $total  = round((float) $order->get_total(), 2);
+        $amount = isset($_POST['amount']) ? round((float) wc_format_decimal(sanitize_text_field(wp_unslash($_POST['amount']))), 2) : $total;
+        if ($amount <= 0 || $amount > $total) {
+            wp_send_json_error(['message' => __('Enter an amount greater than 0 and no higher than the order total.', 'payplus-payment-gateway-slim')], 400);
+        }
+
+        $this->set_log_order_context($order_id);
+
+        if ($this->lock_order_payment($order_id)) {
+            wp_send_json_error(['message' => __('A payment for this order is already in progress. Reload the page in a moment.', 'payplus-payment-gateway-slim')], 409);
+        }
+
+        $order = wc_get_order($order_id);
+        if (!$order || !$this->can_capture_authorization($order)) {
+            $this->unlock_order_payment($order_id);
+            wp_send_json_error(['message' => __('This authorization was already charged.', 'payplus-payment-gateway-slim')], 409);
+        }
+
+        $auth_uid = (string) $order->get_meta('_payplus_slim_transaction_uid');
+        $payload  = [
+            'transaction_uid' => $auth_uid,
+            'amount'          => $amount,
+            'more_info'       => (string) $order_id,
+        ];
+        if (abs($amount - $total) < 0.01) {
+            $payload['items'] = $this->extract_items($order);
+        }
+
+        $this->log_payment(sprintf('J5 capture requested | amount=%1$s | auth_uid=%2$s', $amount, $auth_uid), 'info', $order_id);
+
+        $response = $this->api_request('Transactions/ChargeByTransactionUID', $payload, 'payplus-slim-payment');
+        $body     = is_wp_error($response) ? null : json_decode(wp_remote_retrieve_body($response), false);
+        $txn      = $body->data->transaction ?? null;
+
+        if (
+            !isset($body->results->status, $txn->status_code)
+            || $body->results->status !== 'success'
+            || (string) $txn->status_code !== '000'
+        ) {
+            $error = is_wp_error($response)
+                ? $response->get_error_message()
+                : sanitize_text_field((string) ($txn->status_description ?? $body->results->description ?? __('Charge rejected by PayPlus.', 'payplus-payment-gateway-slim')));
+            $this->unlock_order_payment($order_id);
+            $this->log_payment('J5 capture failed: ' . $error, 'error', $order_id);
+            /* translators: %s: PayPlus error description */
+            $order->add_order_note(sprintf(__('PayPlus charge of the authorization failed: %s', 'payplus-payment-gateway-slim'), $error));
+            wp_send_json_error(['message' => $error], 502);
+        }
+
+        $charge_uid = sanitize_text_field((string) ($txn->uid ?? ''));
+        $number     = sanitize_text_field((string) ($txn->number ?? ''));
+
+        $order->update_meta_data('_payplus_slim_auth_transaction_uid', $auth_uid);
+        $order->update_meta_data('_payplus_slim_captured_amount', (string) $amount);
+        $order->update_meta_data('_payplus_slim_completion_trigger', 'admin_capture');
+        $order->update_meta_data('_payplus_slim_type', 'Charge');
+        if ($charge_uid !== '') {
+            $order->update_meta_data('_payplus_slim_transaction_uid', $charge_uid);
+        }
+        if ($number !== '') {
+            $order->update_meta_data('_payplus_slim_number', $number);
+        }
+        $order->save();
+
+        if (!$this->store_charge_transaction($order, $charge_uid)) {
+            $this->store_capture_response_fallback($order, $txn, $amount);
+        }
+
+        $note = sprintf(
+            /* translators: 1: charged amount 2: PayPlus transaction number */
+            __('PayPlus charged the authorization: %1$s. Transaction #%2$s', 'payplus-payment-gateway-slim'),
+            wc_format_decimal($amount, 2) . ' ' . $order->get_currency(),
+            $number
+        );
+        $this->apply_successful_charge($order, $charge_uid, $note, true);
+        $order->save();
+        $this->unlock_order_payment($order_id);
+
+        $this->log_payment(sprintf('J5 capture OK | charge_uid=%1$s | status=%2$s', $charge_uid, $order->get_status()), 'info', $order_id);
+
+        wp_send_json_success(['status' => $order->get_status()]);
+    }
+
+    /**
+     * Store PayPlus's own record of the charge (type, method, card, voucher,
+     * approval) so the order shows the charge, not the earlier authorization.
+     */
+    private function store_charge_transaction(WC_Order $order, string $charge_uid): bool
+    {
+        if ($charge_uid === '') {
+            return false;
+        }
+
+        $response = $this->api_request(
+            'PaymentPages/ipn',
+            ['transaction_uid' => $charge_uid, 'related_transaction' => true],
+            'payplus-slim-payment'
+        );
+        if (is_wp_error($response)) {
+            return false;
+        }
+
+        $body = json_decode(wp_remote_retrieve_body($response), false);
+        $data = $body->data ?? null;
+        if (
+            !isset($body->results->status, $data->status_code, $data->transaction_uid)
+            || $body->results->status !== 'success'
+            || (string) $data->status_code !== '000'
+            || (string) $data->transaction_uid !== $charge_uid
+            || !$this->more_info_matches_order((string) ($data->more_info ?? ''), $order->get_id())
+        ) {
+            return false;
+        }
+
+        $this->save_ipn_meta($order, $data);
+
+        return true;
+    }
+
+    /**
+     * PayPlus could not be asked for the charge: keep the authorization's card
+     * details and overlay what the charge answer returned.
+     */
+    private function store_capture_response_fallback(WC_Order $order, object $txn, float $amount): void
+    {
+        $previous = json_decode((string) $order->get_meta('_payplus_slim_response'), true);
+        $previous = is_array($previous) ? $previous : [];
+        unset($previous['related_transactions']);
+
+        $charge = array_filter(
+            [
+                'transaction_uid'    => $txn->uid ?? null,
+                'number'             => $txn->number ?? null,
+                'date'               => $txn->date ?? null,
+                'status_code'        => $txn->status_code ?? null,
+                'approval_num'       => $txn->approval_number ?? null,
+                'voucher_num'        => $txn->voucher_number ?? null,
+                'number_of_payments' => $txn->payments->number_of_payments ?? null,
+            ],
+            static function ($value) {
+                return is_scalar($value) && (string) $value !== '';
+            }
+        );
+
+        $response = array_merge($previous, $charge, [
+            'type'                 => 'Charge',
+            'status'               => 'approved',
+            'amount'               => $amount,
+            'related_transactions' => ['parent' => $previous !== [] ? [$previous] : []],
+        ]);
+
+        $order->update_meta_data(
+            '_payplus_slim_response',
+            wp_json_encode(
+                map_deep($response, static function ($value) {
+                    return is_string($value) ? sanitize_text_field($value) : $value;
+                }),
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            )
+        );
+        $order->save();
     }
 
     private function complete_order(WC_Order $order, object $data, string $trigger = 'unknown'): void
@@ -3472,31 +3800,16 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         $note          = __('PayPlus payment confirmed. Voucher: ', 'payplus-payment-gateway-slim') . $number;
 
         if ($this->is_authorization_transaction($type)) {
-            // Auth never calls payment_complete(). Default status is On Hold; merchant may override.
-            $auth_status = $this->successful_status !== '' ? $this->successful_status : 'on-hold';
+            // Authorization (J5): never payment_complete(); always On Hold.
+            if ($txn_id !== '') {
+                $order->set_transaction_id($txn_id);
+            }
             $order->update_status(
-                $auth_status,
+                'on-hold',
                 __('PayPlus authorization. Voucher: ', 'payplus-payment-gateway-slim') . $number
             );
         } else {
-            // Stripe-style charge: always payment_complete() first (hooks + Woo default status).
-            $order->payment_complete($txn_id);
-
-            if ($txn_id !== '' && !$order->get_transaction_id()) {
-                $order->set_transaction_id($txn_id);
-            }
-
-            $order->add_order_note($note);
-
-            // Optional Successful Order Status after payment_complete().
-            $target_status = $this->successful_status ?: 'processing';
-            $status_after  = $order->get_status();
-            $leave_woo     = $target_status === 'processing'
-                && in_array($status_after, ['processing', 'completed'], true);
-
-            if (!$leave_woo && $status_after !== $target_status) {
-                $order->update_status($target_status, $note);
-            }
+            $this->apply_successful_charge($order, $txn_id, $note);
         }
 
         // First successful completion wins (return vs callback race).
@@ -3537,8 +3850,12 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     private function is_authorization_transaction(string $type): bool
     {
-        if (in_array(strtolower(trim($type)), ['approval', 'check'], true)) {
+        $type = strtolower(trim($type));
+        if (in_array($type, ['approval', 'check'], true)) {
             return true;
+        }
+        if ($type === 'charge') {
+            return false;
         }
 
         return $this->charge_method === 2;
