@@ -109,6 +109,10 @@ add_action('plugins_loaded', function () {
 
     // Enqueue checkout assets for configured iframe/hosted-fields modes.
     add_action('wp_enqueue_scripts', function () {
+        // Loading available gateways boots every installed gateway; only checkout needs it.
+        if (!is_checkout()) {
+            return;
+        }
         $gateways = WC()->payment_gateways();
         if (!$gateways) {
             return;

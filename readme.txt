@@ -111,6 +111,11 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 == Changelog ==
 
 = 1.2.1 =
+* Security: a PayPlus payment can only confirm the order it was made for. Return URLs and hosted-fields confirmations can no longer point an order at another order's payment page, and a payment check is rejected unless its order number, amount, and currency match.
+* Security: callback data is read only from the signed request body.
+* Support PayPlus payment pages set to return by POST.
+* The order's payment method follows the method actually used on the PayPlus page.
+* Checkout scripts no longer load payment gateways on non-checkout pages.
 * Document external services and the PayPlus Hosted Fields SDK source.
 * Load order-pay scripts through wp_enqueue_script.
 * Store sanitized PayPlus callback data.
