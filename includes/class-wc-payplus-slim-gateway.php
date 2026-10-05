@@ -1121,8 +1121,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
         wp_set_script_translations(
             'payplus-slim-checkout',
-            'payplus-payment-gateway-slim',
-            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+            'payplus-payment-gateway-slim'
         );
 
         wp_localize_script('payplus-slim-checkout', 'payplusSlim', [
@@ -1175,8 +1174,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
         );
         wp_set_script_translations(
             'payplus-slim-hosted',
-            'payplus-payment-gateway-slim',
-            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+            'payplus-payment-gateway-slim'
         );
 
         wp_localize_script('payplus-slim-hosted', 'payplusHosted', [
@@ -1516,9 +1514,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      */
     private function render_iframe_popup(string $url, WC_Order $order): void
     {
-        $height      = $this->iframe_height;
-        $received_url = esc_url($order->get_checkout_order_received_url());
-        $checkout_url = esc_url(wc_get_checkout_url());
+        $height = $this->iframe_height;
         ?>
         <div id="payplus-slim-popup-overlay" style="position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;">
             <div id="payplus-slim-popup-container" style="position:relative;width:90%;max-width:550px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.3);">
@@ -1534,47 +1530,8 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 </iframe>
             </div>
         </div>
-        <script>
-        (function(){
-            var overlay = document.getElementById('payplus-slim-popup-overlay');
-            var closeBtn = document.getElementById('payplus-slim-popup-close');
-            var orderReceivedUrl = <?php echo wp_json_encode($received_url); ?>;
-            var checkoutUrl = <?php echo wp_json_encode($checkout_url); ?>;
-            var orderId = <?php echo (int) $order->get_id(); ?>;
-            var orderKey = <?php echo wp_json_encode($order->get_order_key()); ?>;
-            var pollUrl = <?php echo wp_json_encode(self::get_wc_ajax_url('payplus_slim_check_order')); ?>;
-            var pollNonce = <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>;
-            var pollInterval;
-
-            function closePopup() {
-                if (overlay) overlay.remove();
-                if (pollInterval) clearInterval(pollInterval);
-            }
-
-            closeBtn.addEventListener('click', function() {
-                closePopup();
-                window.location.href = checkoutUrl;
-            });
-
-            // Poll order status to detect when payment completes
-            pollInterval = setInterval(function() {
-                var url = new URL(pollUrl, window.location.origin);
-                url.searchParams.set('order_id', String(orderId));
-                url.searchParams.set('order_key', orderKey);
-                url.searchParams.set('nonce', pollNonce);
-                fetch(url.toString(), { credentials: 'same-origin' })
-                    .then(function(r) { return r.json(); })
-                    .then(function(res) {
-                        if (res.success && res.data && res.data.completed) {
-                            closePopup();
-                            window.location.href = orderReceivedUrl;
-                        }
-                    })
-                    .catch(function() {});
-            }, 3000);
-        })();
-        </script>
         <?php
+        $this->enqueue_order_pay_script($order);
     }
 
     /**
@@ -1595,7 +1552,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             </iframe>
         </section>
         <?php
-        $this->render_iframe_status_script($order);
+        $this->enqueue_order_pay_script($order);
     }
 
     /**
@@ -1623,30 +1580,28 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      * Poll from the top-level order-pay page because PayPlus return navigation
      * occurs inside the iframe.
      */
-    private function render_iframe_status_script(WC_Order $order): void
+    private function enqueue_order_pay_script(WC_Order $order): void
     {
-        ?>
-        <script>
-        (function () {
-            var timer = window.setInterval(function () {
-                var url = new URL(<?php echo wp_json_encode(self::get_wc_ajax_url('payplus_slim_check_order')); ?>, window.location.origin);
-                url.searchParams.set('order_id', <?php echo (int) $order->get_id(); ?>);
-                url.searchParams.set('order_key', <?php echo wp_json_encode($order->get_order_key()); ?>);
-                url.searchParams.set('nonce', <?php echo wp_json_encode(wp_create_nonce('payplus_slim_poll')); ?>);
+        wp_enqueue_script(
+            'payplus-slim-order-pay',
+            PAYPLUS_SLIM_PLUGIN_URL . 'assets/js/order-pay.min.js',
+            [],
+            PAYPLUS_SLIM_VERSION,
+            true
+        );
 
-                window.fetch(url.toString(), { credentials: 'same-origin' })
-                    .then(function (response) { return response.json(); })
-                    .then(function (response) {
-                        if (response.success && response.data && response.data.completed) {
-                            window.clearInterval(timer);
-                            window.location.assign(<?php echo wp_json_encode($order->get_checkout_order_received_url()); ?>);
-                        }
-                    })
-                    .catch(function () {});
-            }, 3000);
-        })();
-        </script>
-        <?php
+        wp_add_inline_script(
+            'payplus-slim-order-pay',
+            'window.payplusSlimOrderPay = ' . wp_json_encode([
+                'pollUrl'          => self::get_wc_ajax_url('payplus_slim_check_order'),
+                'pollNonce'        => wp_create_nonce('payplus_slim_poll'),
+                'orderId'          => (int) $order->get_id(),
+                'orderKey'         => $order->get_order_key(),
+                'orderReceivedUrl' => $order->get_checkout_order_received_url(),
+                'checkoutUrl'      => wc_get_checkout_url(),
+            ]) . ';',
+            'before'
+        );
     }
 
     /**
@@ -1782,8 +1737,9 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit('Order not found');
         }
 
-        if ($raw !== '') {
-            $order->update_meta_data('_payplus_slim_callback_response', $raw);
+        $stored_callback = $this->sanitize_callback_body_for_storage($raw);
+        if ($stored_callback !== '') {
+            $order->update_meta_data('_payplus_slim_callback_response', $stored_callback);
             $order->save();
         }
 
@@ -3552,8 +3508,31 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
      *
      * @return array{raw:string,flat:array<string,string>,hash_present:bool,hash_valid:bool}
      */
+    /**
+     * Sanitized JSON copy of a callback body for order meta. The raw bytes are
+     * only used for HMAC verification and are never stored.
+     */
+    private function sanitize_callback_body_for_storage(string $raw): string
+    {
+        if ($raw === '') {
+            return '';
+        }
+
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return '';
+        }
+
+        $encoded = wp_json_encode(map_deep($decoded, static function ($value) {
+            return is_string($value) ? sanitize_text_field($value) : $value;
+        }));
+
+        return is_string($encoded) ? $encoded : '';
+    }
+
     private function parse_payplus_callback_payload(): array
     {
+        // Raw body is required unchanged to verify the PayPlus HMAC signature.
         $raw     = (string) file_get_contents('php://input');
         $decoded = $raw !== '' ? json_decode($raw, true) : null;
         $flat    = [];

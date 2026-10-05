@@ -43,8 +43,9 @@ class WC_PayPlus_Slim_Apple_Pay
 
     private static function request_is_association_file(): bool
     {
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-        $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash((string) $_SERVER['REQUEST_URI']) : '';
+        $request_uri = isset($_SERVER['REQUEST_URI'])
+            ? esc_url_raw(wp_unslash((string) $_SERVER['REQUEST_URI']))
+            : '';
         $request_path = (string) wp_parse_url($request_uri, PHP_URL_PATH);
         $expected     = (string) wp_parse_url(
             home_url('/.well-known/' . self::ASSOCIATION_FILE),

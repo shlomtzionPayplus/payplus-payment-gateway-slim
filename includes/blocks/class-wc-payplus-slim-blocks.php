@@ -76,8 +76,7 @@ class WC_PayPlus_Slim_Blocks extends AbstractPaymentMethodType
         );
         wp_set_script_translations(
             $handle,
-            'payplus-payment-gateway-slim',
-            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+            'payplus-payment-gateway-slim'
         );
 
         wp_register_style(
@@ -288,8 +287,7 @@ class WC_PayPlus_Slim_Google_Pay_Blocks extends WC_PayPlus_Slim_Blocks
         );
         wp_set_script_translations(
             $handle,
-            'payplus-payment-gateway-slim',
-            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+            'payplus-payment-gateway-slim'
         );
 
         wp_register_style(
@@ -362,8 +360,7 @@ class WC_PayPlus_Slim_Apple_Pay_Blocks extends WC_PayPlus_Slim_Blocks
         );
         wp_set_script_translations(
             $handle,
-            'payplus-payment-gateway-slim',
-            PAYPLUS_SLIM_PLUGIN_DIR . 'languages'
+            'payplus-payment-gateway-slim'
         );
 
         wp_register_style(
