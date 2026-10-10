@@ -26,8 +26,8 @@ class WC_PayPlus_Slim_Apple_Pay
             return;
         }
 
-        $source = self::association_file_path();
-        if ($source === '' || !is_readable($source)) {
+        $content = self::association_content();
+        if ($content === '') {
             return;
         }
 
@@ -36,9 +36,23 @@ class WC_PayPlus_Slim_Apple_Pay
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: public, max-age=3600');
 
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- serving a bundled static association file.
-        readfile($source);
+        echo esc_html($content);
         exit;
+    }
+
+    /**
+     * Apple's association file is a hex string; anything else is not served.
+     */
+    private static function association_content(): string
+    {
+        $path = PAYPLUS_SLIM_PLUGIN_DIR . 'includes/apple-pay-domain-association.php';
+        if (!is_readable($path)) {
+            return '';
+        }
+
+        $content = include $path;
+
+        return (is_string($content) && $content !== '' && ctype_xdigit($content)) ? $content : '';
     }
 
     private static function request_is_association_file(): bool
@@ -73,15 +87,9 @@ class WC_PayPlus_Slim_Apple_Pay
         return $auto_load && in_array($display_mode, $iframe_modes, true);
     }
 
-    public static function association_file_path(): string
-    {
-        $path = PAYPLUS_SLIM_PLUGIN_DIR . self::ASSOCIATION_FILE;
-        return is_readable($path) ? $path : '';
-    }
-
     public static function association_file_is_available(): bool
     {
-        return self::association_file_path() !== '';
+        return self::association_content() !== '';
     }
 
     public static function get_bridge_script_url(): string
@@ -92,19 +100,17 @@ class WC_PayPlus_Slim_Apple_Pay
 
     public static function admin_notices(): void
     {
+        global $current_tab, $current_section;
+
         if (!current_user_can('manage_woocommerce') || !self::should_support_apple_pay()) {
             return;
         }
 
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $page = isset($_GET['page']) ? sanitize_text_field(wp_unslash($_GET['page'])) : '';
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $tab = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : '';
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $section = isset($_GET['section']) ? sanitize_text_field(wp_unslash($_GET['section'])) : '';
-
-        $on_payplus_settings = $page === 'wc-settings' && $tab === 'checkout'
-            && in_array($section, ['payplus-slim', 'payplus-slim-apple-pay'], true);
+        // $current_tab / $current_section are set by WooCommerce on its settings screen.
+        $screen              = function_exists('get_current_screen') ? get_current_screen() : null;
+        $on_payplus_settings = $screen && $screen->id === 'woocommerce_page_wc-settings'
+            && $current_tab === 'checkout'
+            && in_array($current_section, ['payplus-slim', 'payplus-slim-apple-pay'], true);
 
         if (!$on_payplus_settings) {
             return;

@@ -1,0 +1,8 @@
+.git
+.gitignore
+.gitattributes
+.distignore
+.cursor
+.DS_Store
+node_modules
+*.zip

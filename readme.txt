@@ -121,7 +121,8 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 * Checkout scripts no longer load payment gateways on non-checkout pages.
 * Document external services and the PayPlus Hosted Fields SDK source.
 * Load order-pay scripts through wp_enqueue_script.
-* Store sanitized PayPlus callback data.
+* Store and log only sanitized PayPlus callback data.
+* Apple Pay domain association data ships inside a PHP file.
 * Translations are delivered by translate.wordpress.org.
 
 = 1.2.0 =

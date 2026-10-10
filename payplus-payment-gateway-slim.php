@@ -61,12 +61,14 @@ add_action('plugins_loaded', function () {
     WC_PayPlus_Slim_Apple_Pay::init();
 
     add_action('admin_enqueue_scripts', function (string $hook): void {
+        global $current_section;
+
         if ($hook !== 'woocommerce_page_wc-settings') {
             return;
         }
 
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $section = isset($_GET['section']) ? sanitize_text_field(wp_unslash($_GET['section'])) : '';
+        // Set by WooCommerce on its settings screen (load-{page}).
+        $section = is_string($current_section) ? $current_section : '';
         if (!in_array($section, ['payplus-slim', 'payplus-slim-google-pay', 'payplus-slim-apple-pay'], true)) {
             return;
         }
