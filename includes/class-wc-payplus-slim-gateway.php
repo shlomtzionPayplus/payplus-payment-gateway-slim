@@ -3660,7 +3660,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             wp_send_json_error(['message' => __('A payment for this order is already in progress. Reload the page in a moment.', 'payplus-payment-gateway-slim')], 409);
         }
 
-        $order = wc_get_order($order_id);
+        $order = $this->get_fresh_order($order_id);
         if (!$order || !$this->can_capture_authorization($order)) {
             $this->unlock_order_payment($order_id);
             wp_send_json_error(['message' => __('This authorization was already charged.', 'payplus-payment-gateway-slim')], 409);
@@ -3836,7 +3836,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             return;
         }
 
-        $order = wc_get_order($order_id);
+        $order = $this->get_fresh_order($order_id);
         if (!$order) {
             $this->unlock_order_payment($order_id);
             return;
@@ -3979,6 +3979,33 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
     private function unlock_order_payment(int $order_id): void
     {
         delete_option('payplus_slim_paying_' . $order_id);
+    }
+
+    /**
+     * Load the order as saved now, not the copy this request cached before taking
+     * the payment lock: another request may have completed it in the meantime.
+     *
+     * @return WC_Order|false
+     */
+    private function get_fresh_order(int $order_id)
+    {
+        clean_post_cache($order_id);
+
+        if (
+            class_exists('\Automattic\WooCommerce\Utilities\OrderUtil')
+            && class_exists('\Automattic\WooCommerce\Caches\OrderCache')
+            && \Automattic\WooCommerce\Utilities\OrderUtil::orders_cache_usage_is_enabled()
+        ) {
+            wc_get_container()->get(\Automattic\WooCommerce\Caches\OrderCache::class)->remove($order_id);
+        }
+
+        // HPOS data caching keeps order rows in the "orders_data" group; only the data store clears it.
+        $data_store = WC_Data_Store::load('order');
+        if (method_exists($data_store, 'has_callable') && $data_store->has_callable('clear_cached_data')) {
+            $data_store->clear_cached_data([$order_id]);
+        }
+
+        return wc_get_order($order_id);
     }
 
     /**
