@@ -939,7 +939,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
                 'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
-                'default'     => 'no',
+                'default'     => 'yes',
             ],
 
             'logging_section' => [
@@ -1703,7 +1703,7 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
                 $order = wc_get_order($order_id);
                 if ($order instanceof WC_Order) {
                     if ($this->order_is_finalized($order)) {
-                        wp_safe_redirect($order->get_checkout_order_received_url());
+                        wp_safe_redirect($this->customer_return_url($order, $input, $order_key));
                         exit;
                     }
                     wc_add_notice(
@@ -1747,9 +1747,47 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             exit;
         }
 
+        $redirect_to = $this->customer_return_url($order, $input, $order_key);
         $this->finalize_session();
-        wp_safe_redirect($order->get_checkout_order_received_url());
+        wp_safe_redirect($redirect_to);
         exit;
+    }
+
+    /**
+     * Thank-you URL for a customer return. The order key is only included when the
+     * request proves it belongs to the order; otherwise WooCommerce asks for the
+     * order email before showing any order details.
+     */
+    private function customer_return_url(WC_Order $order, array $input, string $order_key): string
+    {
+        $order_id = (int) $order->get_id();
+        $owns     = $order_key !== '' && hash_equals((string) $order->get_order_key(), $order_key);
+
+        if (!$owns) {
+            $customer_id = (int) $order->get_customer_id();
+            $owns        = $customer_id && get_current_user_id() === $customer_id;
+        }
+
+        if (!$owns && WC()->session) {
+            foreach (['order_awaiting_payment', 'payplus_slim_hosted_updated_for_order', 'payplus_slim_hosted_charge_lock'] as $session_key) {
+                if (absint(WC()->session->get($session_key)) === $order_id) {
+                    $owns = true;
+                    break;
+                }
+            }
+        }
+
+        if (!$owns) {
+            $owns = $this->page_request_uid_belongs_to_order($order, (string) ($input['page_request_uid'] ?? ''));
+        }
+
+        if ($owns) {
+            return $order->get_checkout_order_received_url();
+        }
+
+        $this->log_payment('Return without order proof - redirecting to the thank-you page without the order key', 'warning', $order_id);
+
+        return add_query_arg('order-received', $order_id, wc_get_checkout_url());
     }
 
     /**
