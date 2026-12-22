@@ -2,9 +2,9 @@
 Contributors: payplus
 Tags: woocommerce, payments, credit-card, apple-pay, google-pay
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,11 +110,15 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 
 == Changelog ==
 
+= 1.2.2 =
+* Security: the return URL sends customers to the order-received page with the order key only when the request belongs to that order (order key, checkout session, logged-in customer, or a payment page created for the order). Other requests are asked to verify the order email before order details are shown. (Reported by Mike Reavey)
+* Payment completion re-reads the order as saved after taking the payment lock (including WooCommerce HPOS Data Caching), so a return and a callback arriving together cannot complete the same order twice.
+* The WooCommerce → PayPlus Slim side menu is on by default. The admin-bar link is now a separate setting, off by default.
+* Tested up to WordPress 7.2; the settings screen works with jQuery 4.
+
 = 1.2.1 =
 * Security: a PayPlus payment can only confirm the order it was made for. Return URLs and hosted-fields confirmations can no longer point an order at another order's payment page, and a payment check is rejected unless its order number, amount, and currency match.
 * Security: callback data is read only from the signed request body.
-* Security: the return URL sends customers to the order-received page with the order key only when the request belongs to that order (order key, checkout session, logged-in customer, or a payment page created for the order). Other requests are asked to verify the order email before order details are shown. (Reported by Mike Reavey)
-* Payment completion re-reads the order as saved after taking the payment lock (including WooCommerce HPOS Data Caching), so a return and a callback arriving together cannot complete the same order twice.
 * Support PayPlus payment pages set to return by POST.
 * Order status settings: new "Payment Completed" option (on by default) that runs payment_complete() on every successful charge regardless of status; Successful Order Status accepts Default Woo or any WooCommerce status; new Failure Order Status. Authorization orders are always On Hold.
 * Invoice+: the document is looked up from the transaction stored on the order and is shown only when PayPlus reports that same transaction, the same order number, and the same amount. A payment-page id is checked only when the answer includes one. Card or payment-method details are not used, so another store sharing these credentials cannot attach its document.
@@ -140,6 +144,9 @@ Enable logging in the gateway settings. Logs appear under WooCommerce → Status
 * Initial Slim gateway: payment pages, Embedded fields, Google Pay, Apple Pay, and credential verification.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+Security update for the return URL, safer payment completion when a return and a callback arrive together, and WordPress 7.2 compatibility.
 
 = 1.2.1 =
 WordPress.org review updates: external services documentation, enqueued scripts, and sanitized callback storage.

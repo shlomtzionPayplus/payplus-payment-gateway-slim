@@ -428,7 +428,7 @@
         }
 
         var label =
-            $.trim($original.text()) ||
+            $original.text().trim() ||
             $original.val() ||
             (window.payplusSlimAdmin &&
                 window.payplusSlimAdmin.i18n &&

@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: PayPlus Payment Gateway - Slim 1.0.0\n"
+"Project-Id-Version: PayPlus Payment Gateway - Slim 1.2.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/payplus-payment-gateway-slim\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-10T22:27:14+00:00\n"
+"POT-Creation-Date: 2026-12-22T07:46:24+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: payplus-payment-gateway-slim\n"
@@ -26,7 +26,7 @@ msgstr ""
 
 #. Description of the plugin
 #: payplus-payment-gateway-slim.php
-msgid "Slim PayPlus payment gateway - redirect to PayPlus payment page."
+msgid "Accept WooCommerce payments through PayPlus: redirect, iframe, or popup payment pages, PayPlus Embedded card fields, and optional Google Pay or Apple Pay."
 msgstr ""
 
 #. Author of the plugin
@@ -45,384 +45,919 @@ msgstr ""
 msgid "Credit card"
 msgstr ""
 
-#: includes/blocks/class-wc-payplus-slim-blocks.php:108
-#: templates/hosted-fields.php:92
-#: assets/js/blocks.js:44
+#: includes/blocks/class-wc-payplus-slim-blocks.php:109
+#: templates/hosted-fields.php:101
+#: assets/js/blocks.js:68
 msgid "Powered by"
 msgstr ""
 
-#: includes/blocks/class-wc-payplus-slim-blocks.php:289
-#: includes/class-wc-payplus-slim-gateway.php:330
+#: includes/blocks/class-wc-payplus-slim-blocks.php:307
+#: includes/class-wc-payplus-slim-gateway.php:1057
 #: includes/class-wc-payplus-slim-google-pay-gateway.php:44
 #: assets/js/google-pay-blocks.js:21
 msgid "Pay with Google Pay"
 msgstr ""
 
-#: includes/blocks/class-wc-payplus-slim-blocks.php:290
+#: includes/blocks/class-wc-payplus-slim-blocks.php:308
 #: includes/class-wc-payplus-slim-google-pay-gateway.php:49
 msgid "Continue to the secure PayPlus payment page to pay with Google Pay."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:81
+#: includes/blocks/class-wc-payplus-slim-blocks.php:380
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:44
+#: includes/class-wc-payplus-slim-gateway.php:1089
+#: assets/js/apple-pay-blocks.js:21
+msgid "Pay with Apple Pay"
+msgstr ""
+
+#: includes/blocks/class-wc-payplus-slim-blocks.php:381
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:49
+msgid "Continue to the secure PayPlus payment page to pay with Apple Pay."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-menus.php:51
+#: includes/class-wc-payplus-slim-admin-menus.php:52
+#: includes/class-wc-payplus-slim-admin-menus.php:69
+#: includes/class-wc-payplus-slim-admin-order.php:203
+#: includes/class-wc-payplus-slim-gateway.php:155
 msgid "PayPlus Slim"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:82
-msgid "Slim PayPlus gateway — redirect, iframe, popup, or hosted fields."
+#: includes/class-wc-payplus-slim-admin-menus.php:72
+msgid "PayPlus Slim settings"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:119
+#. translators: %s: amount to charge
+#: includes/class-wc-payplus-slim-admin-order.php:67
+#, php-format
+msgid "Charge %s on PayPlus for this order?"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:68
+msgid "Charging…"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:69
+msgid "The charge failed."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:86
+msgid "Charge this authorization (J5)"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:89
+msgid "Amount to charge"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:95
+#: includes/class-wc-payplus-slim-gateway.php:860
+msgid "Charge"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:117
+msgid "This order was not paid with PayPlus Slim."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:146
+#: includes/class-wc-payplus-slim-admin-order.php:337
+msgid "Method"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:154
+msgid "Page UID"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:164
+msgid "No PayPlus transaction response stored yet."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:202
+#: includes/class-wc-payplus-slim-gateway.php:175
+#: templates/hosted-fields.php:102
+msgid "PayPlus"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:225
+#: includes/class-wc-payplus-slim-admin-order.php:348
+#: includes/class-wc-payplus-slim-admin-order.php:367
+msgid "Status"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:227
+msgid "Approved, not paid"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:233
+msgid "Paid via customer return / payment process"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:234
+msgid "Paid via PayPlus server callback"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:235
+msgid "Paid via hosted fields confirmation"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:236
+msgid "Paid by charging the authorization (J5) from the order screen"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:241
+msgid "Status not yet finalized by PayPlus."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:249
+msgid "Completed by"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:308
+msgid "Pre-Authorization"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:309
+msgid "Payment"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:312
+msgid "Rejected"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:313
+msgid "Approved"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:335
+msgid "Transaction #"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:336
+msgid "DateTime"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:338
+msgid "Brand"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:339
+msgid "Issuer"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:340
+msgid "Type"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:341
+msgid "Last Digits"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:342
+msgid "Expiry Date"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:343
+msgid "Payments"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:344
+msgid "Voucher #"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:345
+msgid "Approval #"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:346
+msgid "Token"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:347
+#: includes/class-wc-payplus-slim-admin-order.php:367
+#: templates/hosted-fields.php:93
+#: assets/js/blocks.js:757
+msgid "Total"
+msgstr ""
+
+#. translators: 1: Payment or Pre-Authorization
+#: includes/class-wc-payplus-slim-admin-order.php:354
+#, php-format
+msgid "PayPlus %s"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-admin-order.php:392
+msgid "Raw PayPlus fields"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:15
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:81
+msgid "PayPlus Slim — Apple Pay"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:16
+msgid "Apple Pay through the configured PayPlus payment page."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:78
+#: includes/class-wc-payplus-slim-gateway.php:813
+msgid "Apple Pay"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:86
+#: includes/class-wc-payplus-slim-google-pay-gateway.php:86
+msgid "This payment option uses the main PayPlus Slim credentials and payment-page settings."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay-gateway.php:90
+#: includes/class-wc-payplus-slim-google-pay-gateway.php:90
+msgid "Configure it in the PayPlus Slim settings."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay.php:121
+msgid "Apple Pay requires HTTPS. Real iPhones will not open the Apple Pay sheet over HTTP."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-apple-pay.php:127
+msgid "The Apple Pay domain association file is missing from the plugin. Real-device Apple Pay needs that file served at /.well-known/ on this store’s HTTPS domain (and the domain registered with PayPlus)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:156
+msgid "Slim PayPlus gateway — redirect, iframe, popup, or PayPlus Embedded."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:168
+msgid "PayPlus Slim settings controls"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:192
+msgid "For more information about PayPlus visit <a href=\"https://www.payplus.co.il/wordpress\" target=\"_blank\" rel=\"noopener noreferrer\">www.payplus.co.il/wordpress</a>"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:241
+msgid "(Default - Checked)"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:242
+msgid "(Default - Unchecked)"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:382
+msgid "Test credentials"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:385
+msgid "Verified"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:391
+msgid "Test again"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:421
+msgid "Permission denied."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:437
+msgid "API Key, Secret Key, and Payment Page UID are required."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:493
+msgid "PayPlus rejected the credentials or payment page."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:506
+msgid "Credentials verified. Opening a sample payment page."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:613
+msgid "General"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:615
+msgid "Basic checkout display for the PayPlus Slim payment method."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:618
 msgid "Enable/Disable"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:121
+#: includes/class-wc-payplus-slim-gateway.php:620
 msgid "Enable PayPlus Slim Gateway"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:125
+#: includes/class-wc-payplus-slim-gateway.php:624
 msgid "Title"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:127
+#: includes/class-wc-payplus-slim-gateway.php:626
 msgid "Title shown at checkout."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:128
+#: includes/class-wc-payplus-slim-gateway.php:627
 #: assets/js/blocks.js:33
 msgid "Pay with Credit Card (PayPlus)"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:132
+#: includes/class-wc-payplus-slim-gateway.php:631
 msgid "Description"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:134
+#: includes/class-wc-payplus-slim-gateway.php:633
 msgid "Pay securely via PayPlus."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:137
+#: includes/class-wc-payplus-slim-gateway.php:637
+#: includes/class-wc-payplus-slim-gateway.php:642
 msgid "Display Mode"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:139
+#: includes/class-wc-payplus-slim-gateway.php:639
+msgid "Choose how customers see the PayPlus payment experience at checkout."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:644
 msgid "How the payment page is presented to the customer."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:142
+#: includes/class-wc-payplus-slim-gateway.php:647
 msgid "Redirect to PayPlus"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:143
+#: includes/class-wc-payplus-slim-gateway.php:648
 msgid "Payment page iFrame — same checkout page"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:144
+#: includes/class-wc-payplus-slim-gateway.php:649
 msgid "Payment page iFrame — next page"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:145
+#: includes/class-wc-payplus-slim-gateway.php:650
 msgid "Payment page popup iFrame"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:146
-msgid "PayPlus Embedded (hosted fields)"
+#: includes/class-wc-payplus-slim-gateway.php:651
+#: includes/class-wc-payplus-slim-gateway.php:749
+msgid "PayPlus Embedded"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:151
+#: includes/class-wc-payplus-slim-gateway.php:657
 msgid "iFrame Height (px)"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:153
+#: includes/class-wc-payplus-slim-gateway.php:659
 msgid "Height of payment-page iframes in pixels."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:159
+#: includes/class-wc-payplus-slim-gateway.php:666
 msgid "Hide Other Payment Methods On Payment Page"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:161
-msgid "Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded hosted fields."
+#: includes/class-wc-payplus-slim-gateway.php:668
+msgid "Choose No to show every payment method enabled on the selected PayPlus payment page. This does not affect PayPlus Embedded."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:164
+#: includes/class-wc-payplus-slim-gateway.php:671
 msgid "No — show all available payment methods"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:165
+#: includes/class-wc-payplus-slim-gateway.php:672
 msgid "Yes — show only credit card"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:170
-msgid "Google Pay Payment-Page Button"
+#: includes/class-wc-payplus-slim-gateway.php:679
+msgid "API Credentials"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:172
-msgid "Show Google Pay as a separate checkout payment option"
+#: includes/class-wc-payplus-slim-gateway.php:681
+msgid "Production and sandbox credentials from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:173
-msgid "Uses the same PayPlus credentials and payment page while opening Google Pay as the only available charge method."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:178
-msgid "Floating Google Pay Button"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:180
-msgid "Show the fixed Google Pay shortcut on checkout"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:181
-msgid "Displays a fixed Google Pay button near the top side of the checkout viewport. The normal Google Pay payment option remains available."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:186
-msgid "Automatically Load Apple Pay Payment Page Script"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:188
-msgid "Enable Apple Pay inside PayPlus payment-page iframes"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:189
-msgid "Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:194
-msgid "Max Installments"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:196
-msgid "Maximum installments for embedded mode. Set to 1 to hide the dropdown."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:202
+#: includes/class-wc-payplus-slim-gateway.php:684
 msgid "Environment"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:205
+#: includes/class-wc-payplus-slim-gateway.php:687
 msgid "Production"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:206
+#: includes/class-wc-payplus-slim-gateway.php:688
 msgid "Sandbox / Development"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:209
+#: includes/class-wc-payplus-slim-gateway.php:691
 msgid "Use sandbox credentials for testing."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:213
+#: includes/class-wc-payplus-slim-gateway.php:695
 msgid "API Key"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:215
+#: includes/class-wc-payplus-slim-gateway.php:697
 msgid "Production API Key from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:220
+#: includes/class-wc-payplus-slim-gateway.php:703
 msgid "Secret Key"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:222
+#: includes/class-wc-payplus-slim-gateway.php:705
 msgid "Production Secret Key from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:227
+#: includes/class-wc-payplus-slim-gateway.php:711
 msgid "Payment Page UID"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:229
+#: includes/class-wc-payplus-slim-gateway.php:713
 msgid "Payment Page UID from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:234
+#: includes/class-wc-payplus-slim-gateway.php:719
 msgid "Dev API Key"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:236
+#: includes/class-wc-payplus-slim-gateway.php:721
 msgid "Sandbox API Key from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:241
+#: includes/class-wc-payplus-slim-gateway.php:727
 msgid "Dev Secret Key"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:243
+#: includes/class-wc-payplus-slim-gateway.php:729
 msgid "Sandbox Secret Key from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:248
+#: includes/class-wc-payplus-slim-gateway.php:735
 msgid "Dev Payment Page UID"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:250
+#: includes/class-wc-payplus-slim-gateway.php:737
 msgid "Sandbox Payment Page UID from your PayPlus account."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:255
-msgid "Transaction Type"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:258
-msgid "Charge"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:259
-msgid "Authorization"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:264
-msgid "Pass VAT Data"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:266
-msgid "Controls whether paying_vat is sent as true/false in the PayPlus payload."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:269
-msgid "Pass"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:270
-msgid "Do not pass"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:271
-msgid "Pass only if customer is from Israel"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:276
-msgid "Successful Order Status"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:279
-msgid "Processing"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:280
-msgid "Completed"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:281
-msgid "On Hold"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:286
-msgid "Enable Logging"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:288
-msgid "Log PayPlus API communication"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:544
-msgid "Payment setup failed. Please refresh the page and try again."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:598
-#: includes/class-wc-payplus-slim-gateway.php:834
-msgid "Order not found."
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:607
-#: includes/class-wc-payplus-slim-gateway.php:621
-#: includes/class-wc-payplus-slim-gateway.php:635
-msgid "Payment setup failed: "
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:687
-#: assets/js/blocks.js:110
-#: assets/js/checkout.js:131
-#: assets/js/google-pay-blocks.js:103
-msgid "Close"
-msgstr ""
-
-#: includes/class-wc-payplus-slim-gateway.php:738
 #: includes/class-wc-payplus-slim-gateway.php:743
-#: assets/js/blocks.js:159
-#: assets/js/checkout.js:71
-msgid "Secure PayPlus payment"
+msgid "Verify credentials"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:822
-msgid "Invalid or expired request."
+#: includes/class-wc-payplus-slim-gateway.php:745
+msgid "When API Key, Secret Key, and Payment Page UID are filled for the selected environment, open a sample PayPlus payment page to confirm the keys work. No WooCommerce order is created."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:827
-msgid "Missing order information."
+#: includes/class-wc-payplus-slim-gateway.php:752
+msgid "Settings for the PayPlus Embedded checkout form. Shown only when Display Mode is PayPlus Embedded."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:755
+msgid "Show Amount in Embedded Form"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:757
+msgid "Display the current order total inside the PayPlus Embedded form"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:758
+msgid "Shows a live amount indicator on the PayPlus Embedded form. The amount updates automatically when the cart changes."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:764
+msgid "Show PayPlus credit on checkout"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:766
+msgid "Display a “Powered by PayPlus” credit on the Embedded checkout form"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:767
+msgid "Off by default. Payment pages hosted by PayPlus may still show PayPlus branding on their own site."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:773
+msgid "Max Installments"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:775
+msgid "Maximum installments for PayPlus Embedded. Set to 1 to hide the dropdown."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:782
+msgid "Google Pay & Apple Pay"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:784
+msgid "Separate checkout options and payment-page wallet helpers (not the buttons inside PayPlus Embedded)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:787
+#: includes/class-wc-payplus-slim-google-pay-gateway.php:78
+msgid "Google Pay"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:789
+msgid "Enable Google Pay on checkout"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:790
+msgid "Uses the same PayPlus credentials and payment page while opening Google Pay as the only available charge method."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:795
+msgid "Google Pay in Payment List"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:797
+msgid "Show Google Pay in the checkout payment methods list"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:798
+msgid "When disabled, Google Pay stays available only through the floating button (if that option is enabled)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:804
+msgid "Floating Google Pay Button"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:806
+msgid "Show the fixed Google Pay shortcut on checkout"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:807
+msgid "Displays a fixed Google Pay button near the top side of the checkout viewport. When Google Pay is hidden from the payment list, this is the only checkout entry point."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:815
+msgid "Enable Apple Pay on checkout"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:816
+msgid "Uses the same PayPlus credentials and payment page while opening Apple Pay as the only available charge method."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:821
+msgid "Apple Pay in Payment List"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:823
+msgid "Show Apple Pay in the checkout payment methods list"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:824
+msgid "When disabled, Apple Pay stays available only through the floating button (if that option is enabled)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:830
+msgid "Floating Apple Pay Button"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:832
+msgid "Show the fixed Apple Pay shortcut on checkout"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:833
+msgid "Displays a fixed Apple Pay button near the top side of the checkout viewport. When Apple Pay is hidden from the payment list, this is the only checkout entry point."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:839
+msgid "Automatically Load Apple Pay Payment Page Script"
 msgstr ""
 
 #: includes/class-wc-payplus-slim-gateway.php:841
+msgid "Enable Apple Pay inside PayPlus payment-page iframes"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:842
+msgid "Loads PayPlus’s required Apple Pay bridge for popup, same-page, and next-page iframe modes in both Classic and Blocks checkout."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:849
+msgid "Orders & Transactions"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:851
+msgid "How successful payments and VAT data are handled."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:854
+msgid "Transaction Type"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:856
+msgid "Charge captures immediately; Payment Completed and Successful Order Status apply. Authorization (J5) reserves funds and sets the order to On Hold without payment_complete(). Capture from WooCommerce is not available in Slim — complete capture in the PayPlus dashboard if needed."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:861
+msgid "Authorization"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:866
+msgid "Invoice+ receipts"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:868
+msgid "Show Invoice+ document links on WooCommerce orders"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:869
+msgid "Looks up Invoice+ / Books documents only by the PayPlus transaction UUID stored on the order. Orders without a transaction UUID stay as Invoice+ doc pending."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:874
+msgid "Successful Order Status"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:876
+msgid "Status set after a successful charge (after Payment Completed, when enabled). Default Woo keeps the status WooCommerce sets. Authorization (J5) orders are always set to On Hold."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:882
+msgid "Payment Completed"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:884
+msgid "Fire Payment Completed On Successful Charge"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:885
+msgid "Runs WooCommerce payment_complete() once for every successful charge (paid date, stock, emails, and the woocommerce_payment_complete hook used by other plugins). Works with any Successful Order Status."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:890
+msgid "Failure Order Status"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:892
+msgid "Status set when PayPlus reports a declined or failed transaction for the order. Default Woo leaves the order unchanged so the customer can try again."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:898
+msgid "Pass VAT Data"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:900
+msgid "Sent on the payment-page payload only — PayPlus remote invoicing uses this (Slim does not create invoices). Pass: follow WooCommerce tax when enabled. Israel only: IL billing country. When WC tax is off, optional fallback rate below."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:902
+msgid "Do not pass: sends no VAT to PayPlus (paying_vat false, exempt lines)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:907
+msgid "Pass"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:908
+msgid "Do not pass — no VAT sent"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:909
+msgid "Pass only if customer is from Israel"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:914
+msgid "Fallback VAT (WooCommerce tax off)"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:916
+msgid "Tell PayPlus to apply VAT when WooCommerce taxes are disabled"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:917
+msgid "Adds paying_vat and vat_percentage to the payment-page payload so PayPlus can invoice remotely. Does not change WooCommerce totals (line prices stay as charged, vat_type included). Uncheck to send no VAT when WC tax is off. Do not pass always skips VAT."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:923
+msgid "Fallback VAT percentage"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:925
+msgid "Sent as vat_percentage on the payment-page payload when fallback VAT is used (default 18). Further invoice behavior is configured in PayPlus."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:937
+msgid "Dedicated Admin Menus"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:939
+msgid "Show PayPlus Slim in the WooCommerce side menu"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:940
+msgid "Adds a WooCommerce → PayPlus Slim shortcut that opens these gateway settings."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:946
+msgid "Admin Bar Link"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:948
+msgid "Show PayPlus Slim in the WordPress admin bar"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:949
+msgid "Adds a top admin-bar link that opens these gateway settings."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:955
+msgid "Logging"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:957
+msgid "Debug payment and callback traffic in WooCommerce status logs."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:960
+msgid "Enable Logging"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:962
+msgid "Log PayPlus payment and callback activity to WooCommerce status logs"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:963
+msgid "Writes to payplus-slim-payment and payplus-slim-callback log sources in WooCommerce → Status → Logs."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1345
+msgid "Payment setup failed. Please refresh the page and try again."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1476
+#: includes/class-wc-payplus-slim-gateway.php:1739
+msgid "Order not found."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1486
+#: includes/class-wc-payplus-slim-gateway.php:1501
+#: includes/class-wc-payplus-slim-gateway.php:1514
+msgid "Payment setup failed: "
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1594
+#: assets/js/apple-pay-blocks.js:151
+#: assets/js/blocks.js:148
+#: assets/js/checkout.js:160
+#: assets/js/google-pay-blocks.js:138
+msgid "Close"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1614
+#: includes/class-wc-payplus-slim-gateway.php:1619
+#: assets/js/blocks.js:200
+#: assets/js/checkout.js:99
+msgid "Secure PayPlus payment"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1719
+msgid "Your payment is still being confirmed. If the order does not update shortly, contact the store."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1726
+msgid "Invalid or expired request."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1730
+msgid "Missing order information."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1754
 msgid "Payment was not successful. Please try again."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:893
+#. translators: %s: PayPlus status code
+#: includes/class-wc-payplus-slim-gateway.php:1932
+#, php-format
+msgid "PayPlus reported a failed transaction (status %s)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:1968
 msgid "No PayPlus transaction found for this order."
 msgstr ""
 
 #. translators: 1: refund amount 2: refund transaction UID
-#: includes/class-wc-payplus-slim-gateway.php:918
+#: includes/class-wc-payplus-slim-gateway.php:1993
 #, php-format
 msgid "PayPlus refund of %1$s processed. Txn: %2$s"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:922
+#: includes/class-wc-payplus-slim-gateway.php:1997
 msgid "Refund rejected by PayPlus."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1035
+#: includes/class-wc-payplus-slim-gateway.php:2134
+msgid "Payment is already in progress."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:2148
 msgid "Cart is empty."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1076
-#: includes/class-wc-payplus-slim-gateway.php:1396
-#: includes/class-wc-payplus-slim-gateway.php:1660
+#: includes/class-wc-payplus-slim-gateway.php:2195
+#: includes/class-wc-payplus-slim-gateway.php:2808
+#: includes/class-wc-payplus-slim-gateway.php:3103
 msgid "Shipping"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1086
-#: includes/class-wc-payplus-slim-gateway.php:1406
-#: includes/class-wc-payplus-slim-gateway.php:1672
+#: includes/class-wc-payplus-slim-gateway.php:2209
+#: includes/class-wc-payplus-slim-gateway.php:2822
+#: includes/class-wc-payplus-slim-gateway.php:3116
 msgid "Discount"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1321
+#: includes/class-wc-payplus-slim-gateway.php:2718
 msgid "Payment verification failed. Please contact support."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1543
+#: includes/class-wc-payplus-slim-gateway.php:2965
 msgid "Could not connect to payment provider."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1681
+#: includes/class-wc-payplus-slim-gateway.php:3123
 msgid "Adjustment"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1754
+#: includes/class-wc-payplus-slim-gateway.php:3346
 msgid "PayPlus IPN verification failed — manual review needed."
 msgstr ""
 
+#: includes/class-wc-payplus-slim-gateway.php:3374
+msgid "PayPlus: the payment check returned a transaction that belongs to a different order. The order was not changed."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3387
+msgid "PayPlus payment currency does not match the order. Manual review required."
+msgstr ""
+
 #. translators: 1: paid amount, 2: expected order amount
-#: includes/class-wc-payplus-slim-gateway.php:1777
+#: includes/class-wc-payplus-slim-gateway.php:3404
 #, php-format
 msgid "PayPlus payment amount mismatch. Paid: %1$s; expected: %2$s. Manual review required."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1794
+#: includes/class-wc-payplus-slim-gateway.php:3441
 msgid "PayPlus IPN rejected: "
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1819
-msgid "PayPlus authorization. Voucher: "
+#. translators: %s: PayPlus status description
+#: includes/class-wc-payplus-slim-gateway.php:3453
+#, php-format
+msgid "PayPlus reported a failed transaction: %s"
 msgstr ""
 
-#: includes/class-wc-payplus-slim-gateway.php:1823
+#: includes/class-wc-payplus-slim-gateway.php:3531
+msgid "Default Woo"
+msgstr ""
+
+#. translators: %s: payment method title
+#: includes/class-wc-payplus-slim-gateway.php:3592
+#, php-format
+msgid "Payment method updated to %s (the method used on the PayPlus page)."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3651
+msgid "You do not have permission to edit orders."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3657
+msgid "This order has no PayPlus authorization to charge."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3663
+msgid "Enter an amount greater than 0 and no higher than the order total."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3669
+msgid "A payment for this order is already in progress. Reload the page in a moment."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3675
+msgid "This authorization was already charged."
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3701
+msgid "Charge rejected by PayPlus."
+msgstr ""
+
+#. translators: %s: PayPlus error description
+#: includes/class-wc-payplus-slim-gateway.php:3705
+#, php-format
+msgid "PayPlus charge of the authorization failed: %s"
+msgstr ""
+
+#. translators: 1: charged amount 2: PayPlus transaction number
+#: includes/class-wc-payplus-slim-gateway.php:3730
+#, php-format
+msgid "PayPlus charged the authorization: %1$s. Transaction #%2$s"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-gateway.php:3871
 msgid "PayPlus payment confirmed. Voucher: "
 msgstr ""
 
+#: includes/class-wc-payplus-slim-gateway.php:3880
+msgid "PayPlus authorization. Voucher: "
+msgstr ""
+
 #: includes/class-wc-payplus-slim-google-pay-gateway.php:15
-#: includes/class-wc-payplus-slim-google-pay-gateway.php:71
+#: includes/class-wc-payplus-slim-google-pay-gateway.php:81
 msgid "PayPlus Slim — Google Pay"
 msgstr ""
 
@@ -430,113 +965,181 @@ msgstr ""
 msgid "Google Pay through the configured PayPlus payment page."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-google-pay-gateway.php:73
-msgid "This payment option uses the main PayPlus Slim credentials and payment-page settings."
+#: includes/class-wc-payplus-slim-invoice.php:80
+msgid "The receipt is not available yet."
 msgstr ""
 
-#: includes/class-wc-payplus-slim-google-pay-gateway.php:75
-msgid "Configure it in the PayPlus Slim settings."
+#: includes/class-wc-payplus-slim-invoice.php:81
+msgid "View receipt"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-invoice.php:82
+msgid "Looking up receipt…"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-invoice.php:98
+msgid "Invoice+"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-invoice.php:167
+msgid "Invoice+ doc pending"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-invoice.php:188
+msgid "View Invoice+ doc"
+msgstr ""
+
+#: includes/class-wc-payplus-slim-invoice.php:587
+#: includes/class-wc-payplus-slim-invoice.php:590
+msgid "View Invoice+ receipt"
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:98
+msgid "Do not pass: no VAT will be sent to PayPlus."
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:99
+msgid "Testing credentials…"
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:100
+msgid "Enter API Key, Secret Key, and Payment Page UID first."
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:101
+msgid "Credentials test failed."
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:102
+msgid "Save changes"
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:103
+msgid "Core settings"
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:104
+msgid "On: General, Display Mode, and API Credentials only."
+msgstr ""
+
+#: payplus-payment-gateway-slim.php:105
+msgid "Off: General, Display Mode, API Credentials, PayPlus Embedded, Google Pay & Apple Pay, Orders & Transactions, and Logging."
 msgstr ""
 
 #: templates/hosted-fields.php:25
-#: assets/js/blocks.js:411
+#: assets/js/blocks.js:586
 msgid "Name"
 msgstr ""
 
 #: templates/hosted-fields.php:29
-#: assets/js/blocks.js:428
+#: assets/js/blocks.js:603
 msgid "ID Number"
 msgstr ""
 
 #: templates/hosted-fields.php:33
-#: assets/js/blocks.js:444
+#: assets/js/blocks.js:619
 msgid "Invoice Name"
 msgstr ""
 
 #: templates/hosted-fields.php:38
-#: templates/hosted-fields.php:107
-#: assets/js/blocks.js:463
+#: templates/hosted-fields.php:117
+#: assets/js/blocks.js:638
 msgid "Phone"
 msgstr ""
 
 #: templates/hosted-fields.php:41
-#: assets/js/blocks.js:475
+#: assets/js/blocks.js:650
 msgid "Phone prefix"
 msgstr ""
 
 #: templates/hosted-fields.php:58
-#: assets/js/blocks.js:514
+#: assets/js/blocks.js:689
 msgid "Card Number"
 msgstr ""
 
 #: templates/hosted-fields.php:84
 #: templates/hosted-fields.php:85
-#: assets/js/blocks.js:560
-#: assets/js/blocks.js:567
+#: assets/js/blocks.js:735
+#: assets/js/blocks.js:742
 msgid "Installments"
 msgstr ""
 
-#: templates/hosted-fields.php:99
+#: templates/hosted-fields.php:109
 msgid "Customer name"
 msgstr ""
 
-#: templates/hosted-fields.php:103
+#: templates/hosted-fields.php:113
 msgid "Customer ID"
 msgstr ""
 
-#: templates/hosted-fields.php:111
+#: templates/hosted-fields.php:121
 msgid "Email"
 msgstr ""
 
-#: templates/hosted-fields.php:115
+#: templates/hosted-fields.php:125
 msgid "Address"
 msgstr ""
 
-#: templates/hosted-fields.php:119
+#: templates/hosted-fields.php:129
 msgid "Country"
 msgstr ""
 
-#: templates/hosted-fields.php:123
+#: templates/hosted-fields.php:133
 msgid "Notes"
 msgstr ""
 
-#: assets/js/blocks.js:199
+#: assets/js/apple-pay-blocks.js:107
+msgid "Secure Apple Pay payment"
+msgstr ""
+
+#: assets/js/blocks.js:240
 msgid "Payment Processing"
 msgstr ""
 
-#: assets/js/blocks.js:299
+#: assets/js/blocks.js:430
 msgid "Month"
 msgstr ""
 
-#: assets/js/blocks.js:300
+#: assets/js/blocks.js:431
 msgid "Year"
 msgstr ""
 
-#: assets/js/blocks.js:678
+#: assets/js/blocks.js:894
+#: assets/js/blocks.js:940
 msgid "Reinitializing payment fields..."
 msgstr ""
 
-#: assets/js/blocks.js:687
-#: assets/js/blocks.js:695
+#: assets/js/blocks.js:911
+#: assets/js/blocks.js:919
+#: assets/js/blocks.js:948
+#: assets/js/blocks.js:955
 msgid "Reinitialization failed. Please refresh the page."
 msgstr ""
 
-#: assets/js/blocks.js:719
+#: assets/js/blocks.js:981
+msgid "Payment was declined. This card may not support 3D Secure."
+msgstr ""
+
+#: assets/js/blocks.js:1020
 msgid "Payment error"
 msgstr ""
 
-#: assets/js/blocks.js:757
+#: assets/js/blocks.js:1074
 msgid "Payment verification failed."
 msgstr ""
 
-#: assets/js/blocks.js:767
+#: assets/js/blocks.js:1088
 msgid "Error verifying payment."
 msgstr ""
 
-#: assets/js/blocks.js:870
+#: assets/js/blocks.js:1200
 msgid "Could not prepare payment. Please try again."
 msgstr ""
 
-#: assets/js/google-pay-blocks.js:63
+#: assets/js/blocks.js:1218
+msgid "Could not confirm the payment page update. Please try again."
+msgstr ""
+
+#: assets/js/google-pay-blocks.js:94
 msgid "Secure Google Pay payment"
 msgstr ""

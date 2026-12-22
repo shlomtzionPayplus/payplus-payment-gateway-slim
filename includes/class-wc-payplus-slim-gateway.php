@@ -936,10 +936,19 @@ class WC_PayPlus_Slim_Gateway extends WC_Payment_Gateway
             'enable_dedicated_admin_menus' => [
                 'title'       => __('Dedicated Admin Menus', 'payplus-payment-gateway-slim'),
                 'type'        => 'checkbox',
-                'label'       => __('Show PayPlus Slim in the WooCommerce side menu and the WordPress admin bar', 'payplus-payment-gateway-slim'),
-                'description' => __('Adds a WooCommerce → PayPlus Slim shortcut and a top admin-bar link that open these gateway settings.', 'payplus-payment-gateway-slim'),
+                'label'       => __('Show PayPlus Slim in the WooCommerce side menu', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds a WooCommerce → PayPlus Slim shortcut that opens these gateway settings.', 'payplus-payment-gateway-slim'),
                 'desc_tip'    => true,
                 'default'     => 'yes',
+            ],
+
+            'enable_admin_bar_link' => [
+                'title'       => __('Admin Bar Link', 'payplus-payment-gateway-slim'),
+                'type'        => 'checkbox',
+                'label'       => __('Show PayPlus Slim in the WordPress admin bar', 'payplus-payment-gateway-slim'),
+                'description' => __('Adds a top admin-bar link that opens these gateway settings.', 'payplus-payment-gateway-slim'),
+                'desc_tip'    => true,
+                'default'     => 'no',
             ],
 
             'logging_section' => [

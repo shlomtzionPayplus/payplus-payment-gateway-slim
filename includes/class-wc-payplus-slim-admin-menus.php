@@ -16,8 +16,22 @@ class WC_PayPlus_Slim_Admin_Menus
 
     public static function is_enabled(): bool
     {
+        return self::setting_is_on('enable_dedicated_admin_menus', 'yes');
+    }
+
+    public static function admin_bar_is_enabled(): bool
+    {
+        return self::setting_is_on('enable_admin_bar_link', 'no');
+    }
+
+    private static function setting_is_on(string $key, string $default): bool
+    {
         $settings = get_option(self::SETTINGS_OPTION, []);
-        return is_array($settings) && ($settings['enable_dedicated_admin_menus'] ?? 'no') === 'yes';
+        if (!is_array($settings)) {
+            $settings = [];
+        }
+
+        return ($settings[$key] ?? $default) === 'yes';
     }
 
     public static function get_settings_url(): string
@@ -46,7 +60,7 @@ class WC_PayPlus_Slim_Admin_Menus
      */
     public static function register_admin_bar_menu($admin_bar): void
     {
-        if (!self::is_enabled() || !is_admin_bar_showing() || !current_user_can('manage_woocommerce')) {
+        if (!self::admin_bar_is_enabled() || !is_admin_bar_showing() || !current_user_can('manage_woocommerce')) {
             return;
         }
 

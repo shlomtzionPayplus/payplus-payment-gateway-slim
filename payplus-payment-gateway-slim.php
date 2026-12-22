@@ -3,7 +3,7 @@
  * Plugin Name: PayPlus Payment Gateway - Slim
  * Description: Accept WooCommerce payments through PayPlus: redirect, iframe, or popup payment pages, PayPlus Embedded card fields, and optional Google Pay or Apple Pay.
  * Plugin URI: https://www.payplus.co.il/wordpress
- * Version: 1.2.1
+ * Version: 1.2.2
  * Requires Plugins: woocommerce
  * Requires at least: 6.2
  * Requires PHP: 7.4
@@ -19,7 +19,7 @@
 
 defined('ABSPATH') || exit;
 
-define('PAYPLUS_SLIM_VERSION', '1.2.1');
+define('PAYPLUS_SLIM_VERSION', '1.2.2');
 define('PAYPLUS_SLIM_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('PAYPLUS_SLIM_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('PAYPLUS_SLIM_PLUGIN_BASENAME', plugin_basename(__FILE__));
